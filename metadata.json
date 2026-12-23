@@ -1,0 +1,6 @@
+{
+  "name": "Jarvis",
+  "description": "A local-first female voice AI assistant with live camera object recognition, doctor health tips with YouTube video suggestions, weather, Amazon search, local mail reading, and phone calling.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
