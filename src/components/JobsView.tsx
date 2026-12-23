@@ -153,7 +153,7 @@ export function JobsView({
         </div>
 
         {/* Search & open portals */}
-        <section className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-5 space-y-4">
+        <section className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <label className="sm:col-span-2 space-y-1">
               <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -164,7 +164,7 @@ export function JobsView({
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 placeholder="React Developer, Data Analyst..."
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.03] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </label>
 
@@ -177,7 +177,7 @@ export function JobsView({
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Chennai, Remote..."
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.03] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </label>
 
@@ -190,7 +190,7 @@ export function JobsView({
                 onChange={(e) =>
                   setExperience(e.target.value as "any" | "fresher" | "mid" | "senior")
                 }
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.03] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               >
                 <option value="any">Any level</option>
                 <option value="fresher">Fresher / Entry</option>
@@ -207,7 +207,7 @@ export function JobsView({
                 href={p.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.03] text-slate-800 dark:text-slate-100 hover:border-blue-500/50 hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-slate-800 dark:text-slate-100 hover:border-blue-500/50 hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Apply on {p.portal}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -229,7 +229,7 @@ export function JobsView({
             <button
               type="button"
               onClick={() => setShowApplyHelper((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
             >
               <MousePointerClick className="w-3.5 h-3.5" />
               <span>{showApplyHelper ? "Hide cursor auto-apply helper" : "Cursor auto-apply script"}</span>
@@ -239,7 +239,7 @@ export function JobsView({
 
         {/* Cursor/Mouse Local Auto-Apply Script Helper */}
         {showApplyHelper && (
-          <section className="rounded-2xl border border-blue-500/35 bg-white dark:bg-[#141820] p-5 space-y-4">
+          <section className="rounded-2xl border border-blue-500/35 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                 Local cursor &amp; mouse auto-apply assistant (Python)
@@ -255,35 +255,35 @@ export function JobsView({
                 value={candidateName}
                 onChange={(e) => setCandidateName(e.target.value)}
                 placeholder="Full name"
-                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-xs text-slate-900 dark:text-slate-100"
               />
               <input
                 type="email"
                 value={candidateEmail}
                 onChange={(e) => setCandidateEmail(e.target.value)}
                 placeholder="Email address"
-                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-xs text-slate-900 dark:text-slate-100"
               />
               <input
                 type="tel"
                 value={candidatePhone}
                 onChange={(e) => setCandidatePhone(e.target.value)}
                 placeholder="Phone number"
-                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] font-mono text-xs text-slate-900 dark:text-slate-100"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 font-mono text-xs text-slate-900 dark:text-slate-100"
               />
               <input
                 type="text"
                 value={candidateSkills}
                 onChange={(e) => setCandidateSkills(e.target.value)}
                 placeholder="Key skills (Python, Power BI, SQL...)"
-                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-xs text-slate-900 dark:text-slate-100"
               />
               <input
                 type="text"
                 value={resumePath}
                 onChange={(e) => setResumePath(e.target.value)}
                 placeholder="Resume PDF path on Windows"
-                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] font-mono text-xs text-slate-900 dark:text-slate-100"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 font-mono text-xs text-slate-900 dark:text-slate-100"
               />
               <button
                 type="submit"
@@ -327,13 +327,13 @@ export function JobsView({
                         // Ignore clipboard failures
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                   >
                     {copiedScript ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedScript ? "Copied" : "Copy script"}</span>
                   </button>
                 </div>
-                <pre className="p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] overflow-x-auto text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 max-h-64">
+                <pre className="p-3.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 overflow-x-auto text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 max-h-64">
                   <code>{applyScript.script}</code>
                 </pre>
               </div>
@@ -367,28 +367,28 @@ export function JobsView({
 
           <form
             onSubmit={handleSaveJob}
-            className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820]"
+            className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md"
           >
             <input
               type="text"
               value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)}
               placeholder="Job title"
-              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
             <input
               type="text"
               value={company}
               onChange={(e) => setCompany(e.target.value)}
               placeholder="Company name"
-              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
             <input
               type="url"
               value={jobUrl}
               onChange={(e) => setJobUrl(e.target.value)}
               placeholder="Apply URL (optional)"
-              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
             <button
               type="submit"
@@ -400,7 +400,7 @@ export function JobsView({
             </button>
           </form>
 
-          <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06]">
+          <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06]">
             {filteredApps.length === 0 ? (
               <div className="px-6 py-12 text-center space-y-1.5">
                 <Briefcase className="w-6 h-6 text-slate-400 mx-auto" />
@@ -442,7 +442,7 @@ export function JobsView({
                         onUpdateStatus(app.id, e.target.value as JobStatus)
                       }
                       aria-label={`Status for ${app.title}`}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.04] text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                      className="px-2.5 py-1.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.04] text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
                     >
                       {STATUS_OPTIONS.map((st) => (
                         <option key={st} value={st}>

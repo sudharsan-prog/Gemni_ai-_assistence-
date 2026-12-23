@@ -52,8 +52,8 @@ export function NotesView({
   return (
     <div className="h-full flex flex-col lg:flex-row min-h-0">
       {/* Left list pane */}
-      <div className="lg:w-80 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-white/[0.07] flex flex-col max-h-[42vh] lg:max-h-none min-h-0">
-        <div className="p-4 space-y-3 border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
+      <div className="lg:w-80 shrink-0 border-b lg:border-b-0 lg:border-r border-sky-200/80 dark:border-sky-400/18 flex flex-col max-h-[42vh] lg:max-h-none min-h-0">
+        <div className="p-4 space-y-3 border-b border-sky-200/70 dark:border-sky-400/14 shrink-0">
           <div className="flex items-center justify-between">
             <h1 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
               Notes &amp; Memory
@@ -75,7 +75,7 @@ export function NotesView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search notes..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
           </div>
 
@@ -145,7 +145,7 @@ export function NotesView({
       <div className="flex-1 min-w-0 flex flex-col min-h-0">
         {activeNote ? (
           <>
-            <div className="flex items-center justify-between gap-3 px-6 py-3 border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
+            <div className="flex items-center justify-between gap-3 px-6 py-3 border-b border-sky-200/70 dark:border-sky-400/14 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <select
                   value={activeNote.category}

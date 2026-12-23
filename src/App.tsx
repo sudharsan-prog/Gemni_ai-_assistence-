@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Menu, Volume2, VolumeX, X } from "lucide-react";
 import { Sidebar } from "./components/Sidebar";
+import { TechnoParticleField } from "./components/TechnoParticleField";
 import { VoiceConsoleView } from "./components/VoiceConsoleView";
 import { ProfessorView } from "./components/ProfessorView";
 import { ResearchVaultView } from "./components/ResearchVaultView";
@@ -1743,7 +1744,9 @@ export default function App() {
   const runningTimersCount = timers.filter((t) => t.running).length;
 
   return (
-    <div className="h-full w-full flex bg-[#F6F7F9] dark:bg-[#0B0D11] text-slate-900 dark:text-[#E7E9EE] overflow-hidden">
+    <div className="relative h-full w-full flex bg-[#EEF5FF] dark:bg-[#030916] text-slate-900 dark:text-[#E8F3FF] overflow-hidden">
+      <TechnoParticleField theme={preferences.theme} />
+
       <Sidebar
         assistantName={preferences.assistantName}
         userName={preferences.userName}
@@ -1766,18 +1769,18 @@ export default function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <main className="flex-1 min-w-0 flex flex-col h-full relative">
-        <header className="h-14 px-4 md:px-6 flex items-center justify-between gap-4 border-b border-slate-200 dark:border-white/[0.07] bg-[#F6F7F9]/90 dark:bg-[#0B0D11]/90 backdrop-blur-sm shrink-0">
+      <main className="flex-1 min-w-0 flex flex-col h-full relative z-10">
+        <header className="h-14 px-4 md:px-6 flex items-center justify-between gap-4 border-b border-sky-200/80 dark:border-sky-400/15 bg-white/70 dark:bg-[#051226]/65 backdrop-blur-md shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-1.5 -ml-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/[0.08]"
+              className="md:hidden p-1.5 -ml-1.5 rounded-lg text-slate-700 dark:text-sky-100 hover:bg-sky-500/10 dark:hover:bg-sky-400/15"
               aria-label="Open navigation"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="font-display text-[15px] font-semibold text-slate-900 dark:text-white truncate">
+            <span className="font-display text-[15px] font-semibold text-slate-900 dark:text-sky-50 truncate">
               {VIEW_TITLES[activeView]}
             </span>
           </div>
@@ -1791,8 +1794,8 @@ export default function App() {
             }}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               preferences.speakReplies
-                ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300"
-                : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/[0.06]"
+                ? "bg-sky-500/15 dark:bg-sky-400/18 text-sky-800 dark:text-sky-200 ring-1 ring-sky-400/35"
+                : "text-slate-700 dark:text-slate-300 hover:bg-sky-500/10 dark:hover:bg-sky-400/12"
             }`}
             aria-pressed={preferences.speakReplies}
           >

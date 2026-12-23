@@ -66,7 +66,7 @@ export function TasksView({
             <button
               type="button"
               onClick={onAskJarvisPrioritize}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <span>Prioritize by voice</span>
@@ -77,7 +77,7 @@ export function TasksView({
         {/* Add task form */}
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col sm:flex-row gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820]"
+          className="flex flex-col sm:flex-row gap-2.5 p-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md"
         >
           <input
             type="text"
@@ -92,13 +92,13 @@ export function TasksView({
               value={newDue}
               onChange={(e) => setNewDue(e.target.value)}
               placeholder="Due (optional)"
-              className="w-28 bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="w-28 bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
             <select
               value={newPriority}
               onChange={(e) => setNewPriority(e.target.value as Priority)}
               aria-label="Task priority"
-              className="bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+              className="bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-500"
             >
               <option value="low">Low</option>
               <option value="medium">Medium</option>
@@ -137,7 +137,7 @@ export function TasksView({
                 onClick={() => setFilter(tab.id)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   filter === tab.id
-                    ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                    ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
@@ -153,13 +153,13 @@ export function TasksView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search tasks..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
           </div>
         </div>
 
         {/* Task list */}
-        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06]">
+        <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06]">
           {filteredTasks.length === 0 ? (
             <div className="px-6 py-12 text-center">
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200">

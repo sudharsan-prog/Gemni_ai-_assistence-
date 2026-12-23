@@ -246,7 +246,7 @@ export function CodeStudioView({
             onClick={() => setActiveTab("builder")}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeTab === "builder"
-                ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
@@ -258,7 +258,7 @@ export function CodeStudioView({
             onClick={() => setActiveTab("package")}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeTab === "package"
-                ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
@@ -270,7 +270,7 @@ export function CodeStudioView({
             onClick={() => setActiveTab("skills")}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeTab === "skills"
-                ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
@@ -284,7 +284,7 @@ export function CodeStudioView({
           <div className="space-y-5">
             <form
               onSubmit={handlePackageUpdate}
-              className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-4 space-y-3"
+              className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-4 space-y-3"
             >
               <textarea
                 value={pkgTopic}
@@ -293,7 +293,7 @@ export function CodeStudioView({
                 placeholder="Tell Jarvis what new topic, rule, or npm package to learn (e.g. 'Learn Pandas Excel automation' or 'Add zod form validation package')..."
                 className="w-full resize-none bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
               />
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                   Saves knowledge immediately to Jarvis&rsquo;s brain and generates a downloadable VS Code patch file.
                 </span>
@@ -315,7 +315,7 @@ export function CodeStudioView({
             )}
 
             {latestPkg && (
-              <section className="rounded-2xl border border-emerald-500/35 bg-white dark:bg-[#141820] p-5 space-y-4">
+              <section className="rounded-2xl border border-emerald-500/35 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
@@ -352,7 +352,7 @@ export function CodeStudioView({
                 )}
 
                 {latestPkg.codePatch && (
-                  <pre className="p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] overflow-x-auto text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-200">
+                  <pre className="p-3.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 overflow-x-auto text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-200">
                     <code>{latestPkg.codePatch}</code>
                   </pre>
                 )}
@@ -364,7 +364,7 @@ export function CodeStudioView({
                 <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                   Learned package updates
                 </h2>
-                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06]">
+                <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06]">
                   {packageUpdates.map((pkg) => (
                     <div key={pkg.id} className="px-4 py-3 flex items-start justify-between gap-4">
                       <button
@@ -400,7 +400,7 @@ export function CodeStudioView({
           <div className="space-y-5">
             <form
               onSubmit={handleBuildCode}
-              className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-4 space-y-3"
+              className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-4 space-y-3"
             >
               <textarea
                 value={buildPrompt}
@@ -409,11 +409,11 @@ export function CodeStudioView({
                 placeholder="Describe what you want to build (e.g. REST API with Express & Zod validation, or Python script to read CSV and plot totals)..."
                 className="w-full resize-none bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
               />
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                 <select
                   value={codeLang}
                   onChange={(e) => setCodeLang(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.04] text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                  className="px-3 py-1.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.04] text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
                   aria-label="Programming language"
                 >
                   {CODE_LANGUAGES.map((l) => (
@@ -440,7 +440,7 @@ export function CodeStudioView({
             )}
 
             {buildResult && (
-              <section className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-5 sm:p-6 space-y-5">
+              <section className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
@@ -459,7 +459,7 @@ export function CodeStudioView({
                     <button
                       type="button"
                       onClick={() => onSpeakSummary(buildResult.summary)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                       <span>Listen</span>
@@ -467,7 +467,7 @@ export function CodeStudioView({
                     <button
                       type="button"
                       onClick={() => copyText(buildResult.code, "built")}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                     >
                       {copiedBuilt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedBuilt ? "Copied" : "Copy code"}</span>
@@ -477,8 +477,8 @@ export function CodeStudioView({
 
                 {/* Full copyable code */}
                 {buildResult.code && (
-                  <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] overflow-hidden">
-                    <div className="px-3 py-1.5 border-b border-slate-200 dark:border-white/[0.08] text-xs font-mono text-slate-500 dark:text-slate-400">
+                  <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 overflow-hidden">
+                    <div className="px-3 py-1.5 border-b border-sky-200/80 dark:border-sky-400/20 text-xs font-mono text-slate-500 dark:text-slate-400">
                       {buildResult.language}
                     </div>
                     <pre className="p-3.5 overflow-x-auto text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-200">
@@ -493,7 +493,7 @@ export function CodeStudioView({
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                       Line-by-line explanation
                     </h3>
-                    <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] divide-y divide-slate-200/80 dark:divide-white/[0.06] overflow-hidden">
+                    <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 divide-y divide-slate-200/80 dark:divide-white/[0.06] overflow-hidden">
                       {buildResult.lineByLine.map((entry, idx) => (
                         <div
                           key={idx}
@@ -518,7 +518,7 @@ export function CodeStudioView({
 
                 {/* Open-source references */}
                 {buildResult.references.length > 0 && (
-                  <div className="pt-3 border-t border-slate-200/80 dark:border-white/[0.06] space-y-2">
+                  <div className="pt-3 border-t border-sky-200/70 dark:border-sky-400/14 space-y-2">
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       Open-source docs &amp; references
                     </div>
@@ -550,7 +550,7 @@ export function CodeStudioView({
           <div className="space-y-5">
             <form
               onSubmit={handleGenerateSkill}
-              className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-4 space-y-3"
+              className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-4 space-y-3"
             >
               <textarea
                 value={prompt}
@@ -559,7 +559,7 @@ export function CodeStudioView({
                 placeholder="Example: When I say 'study break', remind me to drink water, stand up, and stretch my shoulders for 3 minutes..."
                 className="w-full resize-none bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
               />
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                   All updates require your explicit approval before activation.
                 </span>
@@ -581,7 +581,7 @@ export function CodeStudioView({
             )}
 
             {draft && (
-              <section className="rounded-2xl border border-blue-500/40 bg-white dark:bg-[#141820] p-5 space-y-4">
+              <section className="rounded-2xl border border-blue-500/40 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
@@ -597,7 +597,7 @@ export function CodeStudioView({
                   <button
                     type="button"
                     onClick={() => onSpeakSummary(draft.summary)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
                     <span>Speak</span>
@@ -605,19 +605,19 @@ export function CodeStudioView({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-sky-200/70 dark:border-sky-400/14">
                     <div className="text-slate-500 dark:text-slate-400">Voice trigger</div>
                     <div className="font-mono font-medium text-slate-900 dark:text-white mt-1">
                       &ldquo;{draft.triggerPhrase}&rdquo;
                     </div>
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-sky-200/70 dark:border-sky-400/14">
                     <div className="text-slate-500 dark:text-slate-400">Action type</div>
                     <div className="font-mono font-medium text-slate-900 dark:text-white mt-1">
                       {draft.actionType}
                     </div>
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-sky-200/70 dark:border-sky-400/14">
                     <div className="text-slate-500 dark:text-slate-400">Output / target</div>
                     <div className="text-slate-900 dark:text-white mt-1 truncate" title={draft.actionValue}>
                       {draft.actionValue}
@@ -626,8 +626,8 @@ export function CodeStudioView({
                 </div>
 
                 {draft.codeSnippet && (
-                  <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] overflow-hidden">
-                    <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-200 dark:border-white/[0.08] text-xs text-slate-500 dark:text-slate-400">
+                  <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-1.5 border-b border-sky-200/80 dark:border-sky-400/20 text-xs text-slate-500 dark:text-slate-400">
                       <span className="font-mono">skill.ts</span>
                       <button
                         type="button"
@@ -669,7 +669,7 @@ export function CodeStudioView({
                 Installed custom skills
               </h2>
 
-              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06]">
+              <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06]">
                 {skills.length === 0 ? (
                   <div className="px-6 py-12 text-center space-y-1.5">
                     <Code2 className="w-6 h-6 text-slate-400 mx-auto" />
@@ -697,7 +697,7 @@ export function CodeStudioView({
                           <button
                             type="button"
                             onClick={() => onTestSkill(skill)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                           >
                             <Play className="w-3 h-3" />
                             <span>Run</span>

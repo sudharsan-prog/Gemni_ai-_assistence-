@@ -95,7 +95,7 @@ export function ContactsView({
         </div>
 
         {/* iPhone Briefing Call panel */}
-        <section className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-5 space-y-4">
+        <section className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
               <Smartphone className="w-4.5 h-4.5" />
@@ -116,19 +116,19 @@ export function ContactsView({
               value={iosPhoneNumber}
               onChange={(e) => onUpdateIosPhone(e.target.value)}
               placeholder="Your iPhone number (e.g. +91 98765 43210)"
-              className="flex-1 px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] font-mono text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="flex-1 px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 font-mono text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
             <button
               type="button"
               onClick={() => onSpeakBriefing(pendingBriefingText)}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] whitespace-nowrap shrink-0"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>Speak briefing</span>
             </button>
           </div>
 
-          <p className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.06] p-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+          <p className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-sky-200/70 dark:border-sky-400/14 p-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
             {pendingBriefingText}
           </p>
 
@@ -143,7 +143,7 @@ export function ContactsView({
               </a>
               <a
                 href={iosSmsUrl}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>Send via SMS</span>
@@ -152,7 +152,7 @@ export function ContactsView({
                 href={iosWaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Send via WhatsApp</span>
@@ -160,7 +160,7 @@ export function ContactsView({
             </div>
           )}
 
-          <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="pt-2 border-t border-sky-200/70 dark:border-sky-400/14 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
             <span>Tip: Use iPhone Shortcuts for automated daily spoken reminders.</span>
             <button
               type="button"
@@ -176,28 +176,28 @@ export function ContactsView({
         {/* Add contact form */}
         <form
           onSubmit={handleSubmit}
-          className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820]"
+          className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md"
         >
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Name (e.g. Mom)"
-            className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+            className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
           />
           <input
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Phone number"
-            className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] font-mono text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+            className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 font-mono text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
           />
           <input
             type="text"
             value={relationship}
             onChange={(e) => setRelationship(e.target.value)}
             placeholder="Note (optional)"
-            className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+            className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
           />
           <button
             type="submit"
@@ -217,12 +217,12 @@ export function ContactsView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search contacts..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
           </div>
         )}
 
-        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06]">
+        <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06]">
           {filtered.length === 0 ? (
             <div className="px-6 py-12 text-center">
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200">

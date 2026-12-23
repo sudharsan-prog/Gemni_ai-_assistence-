@@ -221,11 +221,11 @@ export function TranslatorView({
         </div>
 
         {/* Language selector bar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-3 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820]">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-3 rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md">
           <select
             value={fromLang}
             onChange={(e) => setFromLang(e.target.value as SupportedLang)}
-            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.04] text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+            className="flex-1 px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.04] text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
             aria-label="Source language"
           >
             {SUPPORTED_LANGUAGES.map((l) => (
@@ -238,7 +238,7 @@ export function TranslatorView({
           <button
             type="button"
             onClick={handleSwap}
-            className="inline-flex items-center justify-center p-2.5 rounded-lg border border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors shrink-0"
+            className="inline-flex items-center justify-center p-2.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors shrink-0"
             aria-label="Swap languages"
             title="Swap languages"
           >
@@ -248,7 +248,7 @@ export function TranslatorView({
           <select
             value={toLang}
             onChange={(e) => setToLang(e.target.value as SupportedLang)}
-            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.04] text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+            className="flex-1 px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.04] text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
             aria-label="Target language"
           >
             {SUPPORTED_LANGUAGES.map((l) => (
@@ -262,7 +262,7 @@ export function TranslatorView({
         {/* Dual panes */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Source */}
-          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-4 flex flex-col gap-3 min-h-[210px]">
+          <div className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-4 flex flex-col gap-3 min-h-[210px]">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <span className="font-medium">{getLangLabel(fromLang)}</span>
               <button
@@ -284,7 +284,7 @@ export function TranslatorView({
               className="flex-1 w-full resize-none bg-transparent text-[15px] leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
             />
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
               <button
                 type="button"
                 onClick={handleMicToggle}
@@ -292,7 +292,7 @@ export function TranslatorView({
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   isListening
                     ? "bg-red-600 text-white hover:bg-red-700"
-                    : "border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-40"
+                    : "border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-40"
                 }`}
               >
                 {isListening ? (
@@ -321,7 +321,7 @@ export function TranslatorView({
           </div>
 
           {/* Output */}
-          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#10141C] p-4 flex flex-col gap-3 min-h-[210px]">
+          <div className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/75 dark:bg-[#061630]/70 backdrop-blur-md p-4 flex flex-col gap-3 min-h-[210px]">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <span className="font-medium">{getLangLabel(toLang)}</span>
               <div className="flex items-center gap-3">
@@ -385,7 +385,7 @@ export function TranslatorView({
                 setSourceText(sample.text);
                 void runTranslate(sample.text, sample.from, sample.to);
               }}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors whitespace-nowrap shrink-0"
             >
               {sample.label}
             </button>
@@ -398,7 +398,7 @@ export function TranslatorView({
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Recent translations
             </h2>
-            <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06]">
+            <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06]">
               {history.slice(0, 12).map((item) => (
                 <div key={item.id} className="px-4 py-3.5 flex items-start justify-between gap-4">
                   <div className="space-y-1 min-w-0">

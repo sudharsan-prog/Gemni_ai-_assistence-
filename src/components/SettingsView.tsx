@@ -134,7 +134,7 @@ export function SettingsView({
         </div>
 
         {/* Identity & Agent */}
-        <section className="space-y-4 pt-2 border-t border-slate-200 dark:border-white/[0.08]">
+        <section className="space-y-4 pt-2 border-t border-sky-200/80 dark:border-sky-400/20">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white pt-4">
             Assistant persona
           </h2>
@@ -150,7 +150,7 @@ export function SettingsView({
                   onUpdatePreferences({ assistantName: e.target.value })
                 }
                 placeholder="Jarvis"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </label>
             <label className="space-y-1.5">
@@ -164,7 +164,7 @@ export function SettingsView({
                   onUpdatePreferences({ userName: e.target.value })
                 }
                 placeholder="Optional"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </label>
           </div>
@@ -179,7 +179,7 @@ export function SettingsView({
                 onChange={(e) =>
                   onUpdatePreferences({ language: e.target.value as SupportedLang })
                 }
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               >
                 {SUPPORTED_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -200,7 +200,7 @@ export function SettingsView({
                   onUpdatePreferences({ iosPhoneNumber: e.target.value })
                 }
                 placeholder="+91 98765 43210"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] font-mono text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md font-mono text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </label>
           </div>
@@ -246,7 +246,7 @@ export function SettingsView({
               }
               rows={3}
               placeholder="Example: Keep spoken answers under 3 sentences. Use Celsius and Indian Rupees."
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 resize-y"
+              className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 resize-y"
             />
           </label>
 
@@ -267,7 +267,7 @@ export function SettingsView({
                   onClick={() => onUpdatePreferences({ defaultMarketplace: store })}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     preferences.defaultMarketplace === store
-                      ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                      ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
                       : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
@@ -300,7 +300,7 @@ export function SettingsView({
                   onClick={() => onUpdatePreferences({ thinkingLevel: opt.id })}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     preferences.thinkingLevel === opt.id
-                      ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                      ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
                       : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
@@ -312,7 +312,7 @@ export function SettingsView({
         </section>
 
         {/* AI Brain Engine (Cloud Gemini vs Local Ollama) */}
-        <section className="space-y-4 pt-4 border-t border-slate-200 dark:border-white/[0.08]">
+        <section className="space-y-4 pt-4 border-t border-sky-200/80 dark:border-sky-400/20">
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               AI brain engine (Cloud Gemini / Local Ollama)
@@ -335,7 +335,7 @@ export function SettingsView({
                 onClick={() => onUpdatePreferences({ aiProvider: opt.id })}
                 className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   preferences.aiProvider === opt.id
-                    ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                    ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
@@ -354,7 +354,7 @@ export function SettingsView({
                 value={preferences.ollamaUrl}
                 onChange={(e) => onUpdatePreferences({ ollamaUrl: e.target.value })}
                 placeholder="http://localhost:11434"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </label>
             <label className="space-y-1.5">
@@ -366,7 +366,7 @@ export function SettingsView({
                 value={preferences.ollamaModel}
                 onChange={(e) => onUpdatePreferences({ ollamaModel: e.target.value })}
                 placeholder="qwen3:8b"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {[
@@ -380,7 +380,7 @@ export function SettingsView({
                     className={`px-2 py-0.5 rounded-md text-[11px] font-mono border transition-colors ${
                       preferences.ollamaModel === preset.model
                         ? "border-blue-500 bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300"
-                        : "border-slate-200 dark:border-white/[0.1] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                        : "border-sky-200/85 dark:border-sky-400/22 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                     }`}
                   >
                     {preset.model} · {preset.hint}
@@ -395,7 +395,7 @@ export function SettingsView({
               type="button"
               onClick={() => void handleCheckOllama()}
               disabled={ollamaChecking}
-              className="px-4 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-40"
+              className="px-4 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-40"
             >
               {ollamaChecking ? "Checking Ollama..." : "Check Ollama connection"}
             </button>
@@ -422,7 +422,7 @@ export function SettingsView({
                   className={`px-2.5 py-1 rounded-md font-mono text-[11px] border transition-colors ${
                     preferences.ollamaModel === m
                       ? "border-blue-500 bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300"
-                      : "border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-300"
+                      : "border-sky-200/85 dark:border-sky-400/22 text-slate-600 dark:text-slate-300"
                   }`}
                 >
                   {m}
@@ -433,7 +433,7 @@ export function SettingsView({
         </section>
 
         {/* Female Voice settings */}
-        <section className="space-y-4 pt-4 border-t border-slate-200 dark:border-white/[0.08]">
+        <section className="space-y-4 pt-4 border-t border-sky-200/80 dark:border-sky-400/20">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             Female voice playback
           </h2>
@@ -478,7 +478,7 @@ export function SettingsView({
                 onChange={(e) =>
                   onUpdatePreferences({ voiceURI: e.target.value })
                 }
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               >
                 <option value="">Auto-select best female voice</option>
                 {voices.map((v) => (
@@ -534,7 +534,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={handleTestVoice}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>Preview female voice</span>
@@ -543,7 +543,7 @@ export function SettingsView({
         </section>
 
         {/* Local storage backup */}
-        <section className="space-y-4 pt-4 border-t border-slate-200 dark:border-white/[0.08]">
+        <section className="space-y-4 pt-4 border-t border-sky-200/80 dark:border-sky-400/20">
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Local data
@@ -557,7 +557,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={onExportSnapshot}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-4 h-4" />
               <span>Export backup</span>
@@ -573,7 +573,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
             >
               <Upload className="w-4 h-4" />
               <span>Import backup</span>

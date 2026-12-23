@@ -110,7 +110,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
             e.preventDefault();
             void generatePlan(command);
           }}
-          className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-4 space-y-3"
+          className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-4 space-y-3"
         >
           <textarea
             value={command}
@@ -119,7 +119,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
             placeholder="Example: Open WhatsApp, go to chat, search Mom, type 'Hi Mom where are you?' and send..."
             className="w-full resize-none bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
           />
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
             <span className="text-xs text-slate-500 dark:text-slate-400">
               Browsers cannot click inside native Windows apps directly — review and run the generated script locally.
             </span>
@@ -143,7 +143,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
                 setCommand(wf);
                 void generatePlan(wf);
               }}
-              className="px-3 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors"
+              className="px-3 py-1.5 rounded-lg text-[11px] font-medium border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors"
             >
               {wf}
             </button>
@@ -158,7 +158,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
 
         {/* Active generated action plan */}
         {plan && (
-          <section className="rounded-2xl border border-blue-500/35 bg-white dark:bg-[#141820] p-5 sm:p-6 space-y-4">
+          <section className="rounded-2xl border border-blue-500/35 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
@@ -171,7 +171,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
               <button
                 type="button"
                 onClick={() => onSpeakSummary(plan.summary)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
               >
                 <Volume2 className="w-3.5 h-3.5" />
                 <span>Speak</span>
@@ -217,7 +217,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
               <button
                 type="button"
                 onClick={handleCopyScript}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? "Copied" : "Copy script"}</span>
@@ -225,8 +225,8 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
             </div>
 
             {plan.scriptCode && (
-              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] overflow-hidden">
-                <div className="px-3 py-1.5 border-b border-slate-200 dark:border-white/[0.08] text-xs font-mono text-slate-500 dark:text-slate-400">
+              <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 overflow-hidden">
+                <div className="px-3 py-1.5 border-b border-sky-200/80 dark:border-sky-400/20 text-xs font-mono text-slate-500 dark:text-slate-400">
                   jarvis-action.{plan.scriptLanguage === "python" ? "py" : "ps1"}
                 </div>
                 <pre className="p-3.5 overflow-x-auto text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-200">
@@ -249,7 +249,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
                 href={app.url}
                 target={app.url.startsWith("http") ? "_blank" : undefined}
                 rel={app.url.startsWith("http") ? "noopener noreferrer" : undefined}
-                className="p-4 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors flex items-start justify-between gap-3"
+                className="p-4 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors flex items-start justify-between gap-3"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-white">
@@ -267,7 +267,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
         </section>
 
         {/* Local Python Companion (from Ollama_Friday_ai) */}
-        <section className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-5 space-y-3">
+        <section className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
@@ -300,7 +300,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
               <span>Download jarvis_local_bridge.py</span>
             </button>
           </div>
-          <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200 dark:border-white/[0.08] px-3 py-2 font-mono text-[11px] text-slate-700 dark:text-slate-300 overflow-x-auto">
+          <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/80 dark:border-sky-400/20 px-3 py-2 font-mono text-[11px] text-slate-700 dark:text-slate-300 overflow-x-auto">
             pip install psutil screen-brightness-control pycaw comtypes openwakeword sounddevice numpy
           </div>
         </section>

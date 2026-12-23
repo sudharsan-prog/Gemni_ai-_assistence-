@@ -112,7 +112,7 @@ export function VoiceConsoleView({
       <div className="max-w-3xl mx-auto min-h-full flex flex-col items-center justify-center py-6 sm:py-10 gap-6">
         {/* Compact language switch bar */}
         <div
-          className="inline-flex flex-wrap items-center justify-center p-1 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#131720] gap-0.5"
+          className="inline-flex flex-wrap items-center justify-center p-1 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061833]/72 backdrop-blur-md gap-0.5 techno-card-glow"
           role="group"
           aria-label="Voice language"
         >
@@ -125,8 +125,8 @@ export function VoiceConsoleView({
                 onClick={() => onChangeLanguage(lang.code)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-slate-900 dark:bg-blue-600 text-white"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-sky-600 dark:bg-sky-500 text-white shadow-sm"
+                    : "text-slate-700 dark:text-sky-100/80 hover:text-slate-950 dark:hover:text-white hover:bg-sky-500/10 dark:hover:bg-sky-400/12"
                 }`}
               >
                 {lang.code === "en" ? "EN" : lang.nativeLabel}
@@ -138,10 +138,10 @@ export function VoiceConsoleView({
         {/* Personal greeting for Sudharsan */}
         {!activeCard && !spokenReply && !activeTranscript && (
           <div className="text-center space-y-2">
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 dark:text-sky-50">
               {greetingLine}
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-sky-200/75 max-w-lg mx-auto leading-relaxed">
               {assistantName || "Jarvis"} is ready by voice.{" "}
               {openTasksCount > 0
                 ? `You have ${openTasksCount} pending ${openTasksCount === 1 ? "task" : "tasks"} today.`
@@ -153,22 +153,22 @@ export function VoiceConsoleView({
         {/* Primary interactive Voice Orb */}
         <div className="flex flex-col items-center gap-4">
           <div className="relative flex items-center justify-center">
-            {voicePhase !== "idle" && (
-              <div
-                aria-hidden="true"
-                className={`absolute inset-0 rounded-full blur-2xl opacity-30 transition-opacity ${
-                  voicePhase === "listening"
-                    ? "bg-blue-500"
-                    : voicePhase === "speaking"
-                    ? "bg-emerald-500"
-                    : "bg-indigo-500"
-                }`}
-              />
-            )}
+            <div
+              aria-hidden="true"
+              className={`absolute inset-2 rounded-full blur-2xl transition-opacity duration-300 ${
+                voicePhase === "listening"
+                  ? "bg-sky-400 opacity-40"
+                  : voicePhase === "speaking"
+                  ? "bg-emerald-400 opacity-35"
+                  : voicePhase === "thinking"
+                  ? "bg-amber-400 opacity-30"
+                  : "bg-sky-500 opacity-18 dark:opacity-25"
+              }`}
+            />
             <button
               type="button"
               onClick={onOrbPress}
-              className="group relative rounded-full p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-transform active:scale-[0.97]"
+              className="group relative rounded-full p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 transition-transform active:scale-[0.97]"
               aria-label={
                 isListening
                   ? "Stop listening"
@@ -181,11 +181,11 @@ export function VoiceConsoleView({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-sky-200/80">
             {isListening ? (
-              <MicOff className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+              <MicOff className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300" />
             ) : (
-              <Mic className="w-3.5 h-3.5" />
+              <Mic className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
             )}
             <span>{phaseLabel}</span>
           </div>
@@ -195,7 +195,7 @@ export function VoiceConsoleView({
             <button
               type="button"
               onClick={onReplayGreeting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/80 dark:border-sky-400/20 bg-white/65 dark:bg-[#071936]/62 backdrop-blur-sm text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15 transition-colors whitespace-nowrap shrink-0"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>Say Hi</span>
@@ -204,7 +204,7 @@ export function VoiceConsoleView({
             <button
               type="button"
               onClick={onShowAbilities}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/80 dark:border-sky-400/20 bg-white/65 dark:bg-[#071936]/62 backdrop-blur-sm text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15 transition-colors whitespace-nowrap shrink-0"
             >
               <HelpCircle className="w-3.5 h-3.5" />
               <span>What can you do?</span>
@@ -213,7 +213,7 @@ export function VoiceConsoleView({
             <button
               type="button"
               onClick={onTriggerBriefingCall}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/80 dark:border-sky-400/20 bg-white/65 dark:bg-[#071936]/62 backdrop-blur-sm text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15 transition-colors whitespace-nowrap shrink-0"
             >
               <Phone className="w-3.5 h-3.5" />
               <span>Briefing call</span>
@@ -222,10 +222,10 @@ export function VoiceConsoleView({
             <button
               type="button"
               onClick={onToggleHandsFree}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 backdrop-blur-sm ${
                 handsFree
-                  ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300"
-                  : "border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                  ? "bg-sky-500/20 text-sky-900 dark:text-sky-100 border border-sky-400/50"
+                  : "border border-sky-200/80 dark:border-sky-400/20 bg-white/65 dark:bg-[#071936]/62 text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15"
               }`}
               aria-pressed={handsFree}
             >
@@ -236,7 +236,7 @@ export function VoiceConsoleView({
             <button
               type="button"
               onClick={() => onNavigate("camera")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/80 dark:border-sky-400/20 bg-white/65 dark:bg-[#071936]/62 backdrop-blur-sm text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15 transition-colors whitespace-nowrap shrink-0"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Camera</span>
@@ -246,7 +246,7 @@ export function VoiceConsoleView({
               <button
                 type="button"
                 onClick={onStopSpeaking}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/20 border border-emerald-400/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/30 transition-colors whitespace-nowrap shrink-0 backdrop-blur-sm"
               >
                 <Square className="w-3 h-3 fill-current" />
                 <span>Stop</span>
@@ -256,7 +256,7 @@ export function VoiceConsoleView({
                 <button
                   type="button"
                   onClick={onReplayReply}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/80 dark:border-sky-400/20 bg-white/65 dark:bg-[#071936]/62 backdrop-blur-sm text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>Replay</span>

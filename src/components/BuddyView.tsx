@@ -147,7 +147,7 @@ export function BuddyView({
                 onClick={() => handleModeChange(tab.id)}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                    ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
                 }`}
               >
@@ -164,7 +164,7 @@ export function BuddyView({
             e.preventDefault();
             void handleGenerate();
           }}
-          className="flex flex-col sm:flex-row gap-2.5 p-3 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820]"
+          className="flex flex-col sm:flex-row gap-2.5 p-3 rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md"
         >
           <input
             type="text"
@@ -177,7 +177,7 @@ export function BuddyView({
                 ? "Optional theme (e.g. rainy train, childhood friends, music)..."
                 : "What should we think through together today?"
             }
-            className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+            className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
           />
           <button
             type="submit"
@@ -204,7 +204,7 @@ export function BuddyView({
         )}
 
         {/* Featured buddy card */}
-        <section className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-6 sm:p-8 space-y-4">
+        <section className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-6 sm:p-8 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
               {card.title}
@@ -222,7 +222,7 @@ export function BuddyView({
                 type="button"
                 onClick={() => !isSaved && card.content && onSaveFavoriteQuote(card.content)}
                 disabled={Boolean(isSaved)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
               >
                 <Bookmark className="w-3.5 h-3.5" />
                 <span>{isSaved ? "Saved" : "Save"}</span>
@@ -235,7 +235,7 @@ export function BuddyView({
           </p>
 
           {card.note && (
-            <p className="pt-3 border-t border-slate-200/80 dark:border-white/[0.06] text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="pt-3 border-t border-sky-200/70 dark:border-sky-400/14 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               {card.note}
             </p>
           )}
@@ -247,7 +247,7 @@ export function BuddyView({
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Saved favorites
             </h2>
-            <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06]">
+            <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06]">
               {favoriteQuotes.map((item, idx) => (
                 <div
                   key={`${idx}-${item.slice(0, 20)}`}

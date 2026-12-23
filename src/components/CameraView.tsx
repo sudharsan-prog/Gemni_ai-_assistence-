@@ -172,7 +172,7 @@ export function CameraView({ language = "en", onSpeakSummary, onScanComplete }: 
               onClick={() =>
                 setFacingMode((prev) => (prev === "environment" ? "user" : "environment"))
               }
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Switch camera</span>
@@ -187,7 +187,7 @@ export function CameraView({ language = "en", onSpeakSummary, onScanComplete }: 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Upload photo</span>
@@ -198,7 +198,7 @@ export function CameraView({ language = "en", onSpeakSummary, onScanComplete }: 
         {/* Camera viewport + result split */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
           <div className="lg:col-span-3 space-y-3">
-            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-slate-900 flex items-center justify-center">
+            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-sky-200/85 dark:border-sky-400/22 bg-slate-900 flex items-center justify-center">
               <video
                 ref={videoRef}
                 playsInline
@@ -272,7 +272,7 @@ export function CameraView({ language = "en", onSpeakSummary, onScanComplete }: 
                 <button
                   type="button"
                   onClick={() => startCamera(facingMode)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                  className="px-4 py-2.5 rounded-xl text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                 >
                   Retry camera
                 </button>
@@ -287,7 +287,7 @@ export function CameraView({ language = "en", onSpeakSummary, onScanComplete }: 
           </div>
 
           {/* Recognition summary panel */}
-          <div className="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-5 space-y-4">
+          <div className="lg:col-span-2 rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
             {result ? (
               <>
                 <div className="flex items-start justify-between gap-3">
@@ -304,7 +304,7 @@ export function CameraView({ language = "en", onSpeakSummary, onScanComplete }: 
                     onClick={() =>
                       onSpeakSummary(`${result.objectName}. ${result.summary}`)
                     }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors shrink-0"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
                     <span>Speak</span>
@@ -316,7 +316,7 @@ export function CameraView({ language = "en", onSpeakSummary, onScanComplete }: 
                 </p>
 
                 {result.keyDetails.length > 0 && (
-                  <div className="pt-3 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="pt-3 border-t border-sky-200/70 dark:border-sky-400/14">
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
                       Key observations
                     </div>

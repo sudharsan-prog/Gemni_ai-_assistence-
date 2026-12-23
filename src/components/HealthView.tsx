@@ -234,7 +234,7 @@ export function HealthView({ onSpeakSummary, onAskHealthTopic }: HealthViewProps
         {/* Ask live health question */}
         <form
           onSubmit={handleAsk}
-          className="flex flex-col sm:flex-row gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820]"
+          className="flex flex-col sm:flex-row gap-2.5 p-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md"
         >
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -269,7 +269,7 @@ export function HealthView({ onSpeakSummary, onAskHealthTopic }: HealthViewProps
                   className={`w-full text-left px-4 py-3 rounded-xl border transition-colors ${
                     active
                       ? "border-blue-500/50 bg-blue-50/70 dark:bg-blue-500/10"
-                      : "border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#141820] hover:border-slate-300 dark:hover:border-white/[0.15]"
+                      : "border-sky-200/80 dark:border-sky-400/18 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md hover:border-slate-300 dark:hover:border-white/[0.15]"
                   }`}
                 >
                   <div className="text-sm font-medium text-slate-900 dark:text-white">
@@ -283,7 +283,7 @@ export function HealthView({ onSpeakSummary, onAskHealthTopic }: HealthViewProps
             })}
           </div>
 
-          <div className="lg:col-span-8 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-6 space-y-5">
+          <div className="lg:col-span-8 rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -317,7 +317,7 @@ export function HealthView({ onSpeakSummary, onAskHealthTopic }: HealthViewProps
               {activeTopic.summary}
             </p>
 
-            <div className="pt-4 border-t border-slate-200/80 dark:border-white/[0.06]">
+            <div className="pt-4 border-t border-sky-200/70 dark:border-sky-400/14">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-2.5">
                 Practical tips
               </h3>
@@ -328,7 +328,7 @@ export function HealthView({ onSpeakSummary, onAskHealthTopic }: HealthViewProps
               </ul>
             </div>
 
-            <div className="pt-4 border-t border-slate-200/80 dark:border-white/[0.06]">
+            <div className="pt-4 border-t border-sky-200/70 dark:border-sky-400/14">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
                 <PlaySquare className="w-4 h-4 text-red-600 dark:text-red-400" />
                 <span>Related YouTube videos</span>
@@ -340,7 +340,7 @@ export function HealthView({ onSpeakSummary, onAskHealthTopic }: HealthViewProps
                     href={vid.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors flex flex-col justify-between gap-2"
+                    className="group p-3.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-slate-50/70 dark:bg-white/[0.02] hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors flex flex-col justify-between gap-2"
                   >
                     <div>
                       <div className="text-sm font-medium text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
@@ -361,7 +361,7 @@ export function HealthView({ onSpeakSummary, onAskHealthTopic }: HealthViewProps
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-200/80 dark:border-white/[0.06] text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <div className="pt-4 border-t border-sky-200/70 dark:border-sky-400/14 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               <strong className="font-medium text-slate-700 dark:text-slate-300">
                 When to see a doctor:
               </strong>{" "}

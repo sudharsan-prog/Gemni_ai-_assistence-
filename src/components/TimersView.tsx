@@ -58,7 +58,7 @@ export function TimersView({
           <button
             type="button"
             onClick={() => playTimerChime()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span>Test chime</span>
@@ -68,7 +68,7 @@ export function TimersView({
         {/* Custom timer form */}
         <form
           onSubmit={handleCreate}
-          className="p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] space-y-2"
+          className="p-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md space-y-2"
         >
           <div className="flex flex-col sm:flex-row gap-2.5">
             <input
@@ -88,7 +88,7 @@ export function TimersView({
                 }}
                 placeholder="10m"
                 aria-label="Duration"
-                className="w-28 font-mono bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-28 font-mono bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
               <button
                 type="submit"
@@ -111,7 +111,7 @@ export function TimersView({
               key={preset.label}
               type="button"
               onClick={() => onStartTimer(preset.label, preset.seconds)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] hover:border-slate-300 dark:hover:border-white/[0.18] text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md hover:border-slate-300 dark:hover:border-white/[0.18] text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
             >
               <span>{preset.label}</span>
               <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
@@ -123,7 +123,7 @@ export function TimersView({
 
         {/* Active timers grid */}
         {timers.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] px-6 py-14 text-center">
+          <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md px-6 py-14 text-center">
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
               No active timers
             </p>
@@ -145,7 +145,7 @@ export function TimersView({
               return (
                 <div
                   key={timer.id}
-                  className="p-5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] flex flex-col items-center text-center"
+                  className="p-5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md flex flex-col items-center text-center"
                 >
                   <div className="w-full flex items-center justify-between mb-3">
                     <span className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
@@ -225,7 +225,7 @@ export function TimersView({
                     <button
                       type="button"
                       onClick={() => onResetTimer(timer.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reset</span>

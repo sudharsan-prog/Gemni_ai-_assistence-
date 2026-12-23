@@ -24,7 +24,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-3 overflow-hidden rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0B0D11]">
+    <div className="my-3 overflow-hidden rounded-lg border border-slate-200 dark:border-white/10 bg-[#F0F7FF]/80 dark:bg-[#041026]/78">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-200 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400">
         <span className="font-mono">{language || "text"}</span>
         <button

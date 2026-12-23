@@ -100,7 +100,7 @@ export function CookingView({
     <div className="h-full overflow-y-auto px-4 md:px-6 py-6">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header & Search */}
-        <section className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-5 space-y-4">
+        <section className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-5 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
@@ -126,12 +126,12 @@ export function CookingView({
                 if (e.key === "Enter") generateRecipe();
               }}
               placeholder="e.g., Kara Kozhambu or 'I have egg, onion, tomato, rice'"
-              className="md:col-span-6 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="md:col-span-6 px-3.5 py-2.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             <select
               value={cuisine}
               onChange={(e) => setCuisine(e.target.value)}
-              className="md:col-span-3 px-3 py-2.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="md:col-span-3 px-3 py-2.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               {CUISINES.map((c) => (
                 <option key={c} value={c}>
@@ -144,7 +144,7 @@ export function CookingView({
               value={servings}
               onChange={(e) => setServings(e.target.value)}
               placeholder="Servings"
-              className="md:col-span-3 px-3 py-2.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="md:col-span-3 px-3 py-2.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
@@ -156,7 +156,7 @@ export function CookingView({
                   type="button"
                   onClick={() => generateRecipe(idea)}
                   disabled={loading}
-                  className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
+                  className="text-xs px-2.5 py-1.5 rounded-lg border border-sky-200/80 dark:border-sky-400/20 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
                 >
                   {idea}
                 </button>
@@ -199,7 +199,7 @@ export function CookingView({
                     className={`rounded-xl border p-3.5 transition-colors cursor-pointer ${
                       isSelected
                         ? "border-blue-500/50 bg-blue-50/60 dark:bg-blue-500/10"
-                        : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                        : "border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md hover:bg-slate-50 dark:hover:bg-white/[0.03]"
                     }`}
                     onClick={() => setSelectedId(r.id)}
                   >
@@ -232,7 +232,7 @@ export function CookingView({
 
           <div className="lg:col-span-8">
             {activeRecipe ? (
-              <article className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-5 md:p-6 space-y-5">
+              <article className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-5 md:p-6 space-y-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
@@ -252,7 +252,7 @@ export function CookingView({
                         `${activeRecipe.title}. ${activeRecipe.summary}. You need ${activeRecipe.ingredients.slice(0, 6).join(", ")}.`
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] shrink-0"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
                     <span>Listen</span>
@@ -260,7 +260,7 @@ export function CookingView({
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                  <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-3">
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-3">
                     <div className="flex items-center gap-1.5 text-xs text-slate-500">
                       <Clock className="w-3.5 h-3.5" /> Prep
                     </div>
@@ -268,7 +268,7 @@ export function CookingView({
                       {activeRecipe.prepTime}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-3">
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-3">
                     <div className="flex items-center gap-1.5 text-xs text-slate-500">
                       <Flame className="w-3.5 h-3.5" /> Cook
                     </div>
@@ -276,7 +276,7 @@ export function CookingView({
                       {activeRecipe.cookTime}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-3">
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-3">
                     <div className="flex items-center gap-1.5 text-xs text-slate-500">
                       <Users className="w-3.5 h-3.5" /> Servings
                     </div>
@@ -284,7 +284,7 @@ export function CookingView({
                       {activeRecipe.servings}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-3">
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-3">
                     <div className="text-xs text-slate-500">Difficulty</div>
                     <div className="font-medium text-slate-900 dark:text-white mt-0.5">
                       {activeRecipe.difficulty}
@@ -324,7 +324,7 @@ export function CookingView({
                 </div>
 
                 {(activeRecipe.chefTips.length > 0 || activeRecipe.nutritionNote) && (
-                  <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-4 space-y-2">
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-4 space-y-2">
                     {activeRecipe.chefTips.length > 0 && (
                       <div>
                         <div className="text-xs font-semibold text-slate-900 dark:text-white mb-1">
@@ -357,7 +357,7 @@ export function CookingView({
                           href={v.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200/80 dark:border-sky-400/20 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                         >
                           <span>{v.title}</span>
                           <ExternalLink className="w-3 h-3" />
@@ -368,7 +368,7 @@ export function CookingView({
                 )}
               </article>
             ) : (
-              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-10 text-center space-y-2">
+              <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-10 text-center space-y-2">
                 <ChefHat className="w-8 h-8 mx-auto text-slate-400" />
                 <div className="font-medium text-slate-900 dark:text-white">
                   What would you like to cook today?

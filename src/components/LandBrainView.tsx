@@ -126,7 +126,7 @@ export function LandBrainView({
             e.preventDefault();
             void handleStudy(topicInput);
           }}
-          className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-4 space-y-3"
+          className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-4 space-y-3"
         >
           <div className="flex flex-col sm:flex-row gap-2.5">
             <input
@@ -134,7 +134,7 @@ export function LandBrainView({
               value={topicInput}
               onChange={(e) => setTopicInput(e.target.value)}
               placeholder="Ask Jarvis to study a TN land topic (e.g. Patta transfer, Encumbrance Certificate, DTCP approval)..."
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
             <button
               type="submit"
@@ -177,11 +177,11 @@ export function LandBrainView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search stored brain..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
               />
             </div>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06] overflow-hidden">
+            <div className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06] overflow-hidden">
               {filtered.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                   No matching entries in your TN Land Brain yet.
@@ -216,7 +216,7 @@ export function LandBrainView({
           {/* Detail reader */}
           <div className="lg:col-span-8">
             {activeEntry ? (
-              <article className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-5 sm:p-6 space-y-5">
+              <article className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
@@ -247,7 +247,7 @@ export function LandBrainView({
                           `Explain this Tamil Nadu land legal topic simply for Sudharsan: ${activeEntry.topic}`
                         )
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>Ask voice</span>
@@ -268,7 +268,7 @@ export function LandBrainView({
                 </p>
 
                 {activeEntry.steps.length > 0 && (
-                  <div className="space-y-2.5 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="space-y-2.5 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       Step-by-step process
                     </h3>
@@ -281,7 +281,7 @@ export function LandBrainView({
                 )}
 
                 {activeEntry.documentsRequired.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="space-y-2 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       Required documents
                     </h3>
@@ -293,7 +293,7 @@ export function LandBrainView({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                   <a
                     href={activeEntry.officialPortalUrl}
                     target="_blank"
@@ -307,7 +307,7 @@ export function LandBrainView({
                 </div>
 
                 {activeEntry.videos.length > 0 && (
-                  <div className="space-y-2.5 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="space-y-2.5 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
                       <PlaySquare className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                       <span>YouTube study guides</span>
@@ -319,7 +319,7 @@ export function LandBrainView({
                           href={v.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors space-y-1"
+                          className="p-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-slate-50/70 dark:bg-white/[0.02] hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors space-y-1"
                         >
                           <div className="text-xs font-medium text-slate-900 dark:text-white">
                             {v.title}
@@ -340,7 +340,7 @@ export function LandBrainView({
                 )}
 
                 {activeEntry.sources.length > 0 && (
-                  <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-wrap gap-x-4 gap-y-1.5">
+                  <div className="pt-2 border-t border-sky-200/70 dark:border-sky-400/14 flex flex-wrap gap-x-4 gap-y-1.5">
                     {activeEntry.sources.slice(0, 5).map((src, i) => (
                       <a
                         key={`${src.url}-${i}`}
@@ -363,7 +363,7 @@ export function LandBrainView({
                 </p>
               </article>
             ) : (
-              <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-12 text-center space-y-2">
+              <div className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-12 text-center space-y-2">
                 <BookOpen className="w-7 h-7 text-slate-400 mx-auto" />
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                   Select a guide or study a new topic above

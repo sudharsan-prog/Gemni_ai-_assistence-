@@ -126,7 +126,7 @@ export function BookingsView({
   return (
     <div className="h-full overflow-y-auto px-4 md:px-6 py-6">
       <div className="max-w-5xl mx-auto space-y-6">
-        <section className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-5 space-y-4">
+        <section className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-5 space-y-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300 flex items-center justify-center shrink-0">
               <Ticket className="w-5 h-5" />
@@ -153,7 +153,7 @@ export function BookingsView({
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                     active
                       ? "bg-blue-600 text-white border-blue-600"
-                      : "border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                      : "border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -177,21 +177,21 @@ export function BookingsView({
                   ? "e.g., Chicken Biryani from Dindigul Thalappakatti"
                   : "Booking title"
               }
-              className="md:col-span-5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white"
+              className="md:col-span-5 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
             />
             <input
               type="text"
               value={provider}
               onChange={(e) => setProvider(e.target.value)}
               placeholder="App / Provider"
-              className="md:col-span-3 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white"
+              className="md:col-span-3 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
             />
             <input
               type="text"
               value={dateTimeLabel}
               onChange={(e) => setDateTimeLabel(e.target.value)}
               placeholder="When (e.g., Today 7:00 PM)"
-              className="md:col-span-4 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white"
+              className="md:col-span-4 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
             />
 
             {(category === "ride" || category === "travel" || category === "other") && (
@@ -201,14 +201,14 @@ export function BookingsView({
                   value={fromLocation}
                   onChange={(e) => setFromLocation(e.target.value)}
                   placeholder="Pickup / From"
-                  className="md:col-span-4 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white"
+                  className="md:col-span-4 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
                 />
                 <input
                   type="text"
                   value={toLocation}
                   onChange={(e) => setToLocation(e.target.value)}
                   placeholder="Drop / To"
-                  className="md:col-span-4 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white"
+                  className="md:col-span-4 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
                 />
               </>
             )}
@@ -217,14 +217,14 @@ export function BookingsView({
               value={guestsOrSeats}
               onChange={(e) => setGuestsOrSeats(e.target.value)}
               placeholder={category === "movie" ? "Seats / count (e.g., 2)" : "Passengers / items"}
-              className="md:col-span-4 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white"
+              className="md:col-span-4 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
             />
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Optional notes (theater, preference, landmark)"
-              className="md:col-span-8 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white"
+              className="md:col-span-8 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
             />
           </div>
 
@@ -264,7 +264,7 @@ export function BookingsView({
               {bookings.map((item) => (
                 <article
                   key={item.id}
-                  className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-4 space-y-3"
+                  className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-4 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -329,7 +329,7 @@ export function BookingsView({
                         href={lk.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200 dark:border-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500/50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500/50"
                       >
                         <span>{lk.label}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -344,7 +344,7 @@ export function BookingsView({
                       onChange={(e) =>
                         onUpdateStatus(item.id, e.target.value as BookingStatus)
                       }
-                      className="text-xs px-2.5 py-1 rounded-md border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-slate-900 dark:text-white"
+                      className="text-xs px-2.5 py-1 rounded-md border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-slate-900 dark:text-white"
                     >
                       {STATUSES.map((s) => (
                         <option key={s} value={s}>

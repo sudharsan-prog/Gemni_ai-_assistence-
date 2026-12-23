@@ -13,30 +13,30 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
 
   const accentStroke =
     phase === "listening"
-      ? "stroke-blue-500 dark:stroke-blue-400"
+      ? "stroke-sky-500 dark:stroke-sky-300"
       : phase === "speaking"
-      ? "stroke-emerald-600 dark:stroke-emerald-400"
+      ? "stroke-emerald-500 dark:stroke-emerald-300"
       : phase === "thinking"
-      ? "stroke-amber-500 dark:stroke-amber-400"
-      : "stroke-slate-300 dark:stroke-white/20";
+      ? "stroke-amber-500 dark:stroke-amber-300"
+      : "stroke-sky-500/70 dark:stroke-sky-400/70";
 
   const innerStroke =
     phase === "listening"
-      ? "stroke-blue-400/50 dark:stroke-blue-400/40"
+      ? "stroke-cyan-500/60 dark:stroke-cyan-300/60"
       : phase === "speaking"
-      ? "stroke-emerald-500/40 dark:stroke-emerald-400/35"
+      ? "stroke-emerald-500/45 dark:stroke-emerald-400/45"
       : phase === "thinking"
-      ? "stroke-amber-400/45 dark:stroke-amber-400/35"
-      : "stroke-slate-200 dark:stroke-white/10";
+      ? "stroke-amber-400/50 dark:stroke-amber-400/45"
+      : "stroke-sky-400/45 dark:stroke-sky-400/35";
 
   const barBg =
     phase === "listening"
-      ? "bg-blue-500 dark:bg-blue-400"
+      ? "bg-sky-500 dark:bg-sky-300"
       : phase === "speaking"
-      ? "bg-emerald-600 dark:bg-emerald-400"
+      ? "bg-emerald-500 dark:bg-emerald-300"
       : phase === "thinking"
-      ? "bg-amber-500 dark:bg-amber-400"
-      : "bg-slate-400 dark:bg-slate-400";
+      ? "bg-amber-500 dark:bg-amber-300"
+      : "bg-sky-600 dark:bg-sky-400";
 
   const bars = isXl
     ? [18, 34, 52, 62, 46, 58, 36, 20]
@@ -46,7 +46,9 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
 
   return (
     <div
-      className={`relative ${box} flex items-center justify-center shrink-0 select-none`}
+      className={`relative ${box} rounded-full flex items-center justify-center shrink-0 select-none ${
+        isXl ? "techno-orb-halo" : ""
+      }`}
       aria-hidden="true"
     >
       <svg
@@ -58,7 +60,7 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
           cx="60"
           cy="60"
           r="54"
-          className="stroke-slate-200 dark:stroke-white/[0.08]"
+          className="stroke-sky-400/25 dark:stroke-sky-400/20"
           strokeWidth={isXl ? "1" : "1.5"}
         />
         <circle
@@ -66,9 +68,9 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
           cy="60"
           r="54"
           className={`transition-colors duration-300 ${accentStroke}`}
-          strokeWidth={active ? (isXl ? "1.75" : "2.5") : isXl ? "1.1" : "1.8"}
+          strokeWidth={active ? (isXl ? "2" : "2.5") : isXl ? "1.35" : "1.8"}
           strokeDasharray={
-            phase === "thinking" ? "90 250" : active ? "340" : "42 30"
+            phase === "thinking" ? "90 250" : active ? "340" : "44 26"
           }
           strokeLinecap="round"
         />
@@ -86,7 +88,7 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
           cx="60"
           cy="60"
           r="33"
-          className="fill-white dark:fill-[#131720] stroke-slate-200/80 dark:stroke-white/[0.06]"
+          className="fill-white/85 dark:fill-[#071936]/85 stroke-sky-300/60 dark:stroke-sky-400/35"
           strokeWidth="1"
         />
       </svg>
@@ -106,7 +108,7 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
             style={{
               height: `${isXl ? Math.round(h * 0.65) : h}px`,
               animationDelay: `${i * 95}ms`,
-              opacity: active ? 1 : 0.65,
+              opacity: active ? 1 : 0.78,
             }}
           />
         ))}

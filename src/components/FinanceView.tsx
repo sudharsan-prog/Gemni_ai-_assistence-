@@ -105,7 +105,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
     <div className="h-full overflow-y-auto px-4 md:px-6 py-6">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Live Spot Prices Header */}
-        <section className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-5 space-y-4">
+        <section className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
@@ -129,7 +129,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                       `Live spot gold rate right now is ${formatInr(snapshot.gold22kPerGramInr)} per gram for 22 karat, ${formatInr(snapshot.gold22kPerSovereign8gInr)} per sovereign of 8 grams, and ${formatInr(snapshot.gold24kPerGramInr)} per gram for 24 karat. US dollar is ${snapshot.usdToInr.toFixed(2)} rupees.`
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>Read Live Rate</span>
@@ -156,7 +156,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
           {snapshot ? (
             <>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] p-3.5">
+                <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 p-3.5">
                   <div className="text-xs text-slate-500 dark:text-slate-400">22K Gold / 1g</div>
                   <div className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white mt-1">
                     {formatInr(snapshot.gold22kPerGramInr)}
@@ -165,7 +165,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                     8g (1 Sovereign): {formatInr(snapshot.gold22kPerSovereign8gInr)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] p-3.5">
+                <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 p-3.5">
                   <div className="text-xs text-slate-500 dark:text-slate-400">24K Gold / 1g</div>
                   <div className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white mt-1">
                     {formatInr(snapshot.gold24kPerGramInr)}
@@ -174,7 +174,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                     10g: {formatInr(snapshot.gold24kPer10gInr)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] p-3.5">
+                <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 p-3.5">
                   <div className="text-xs text-slate-500 dark:text-slate-400">Silver / 1g</div>
                   <div className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white mt-1">
                     {formatInr(snapshot.silverPerGramInr)}
@@ -183,7 +183,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                     1kg: {formatInr(snapshot.silverPerKgInr)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] p-3.5">
+                <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 p-3.5">
                   <div className="text-xs text-slate-500 dark:text-slate-400">XAU Spot / USD-INR</div>
                   <div className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white mt-1">
                     ${snapshot.xauUsdPerOz.toLocaleString()}
@@ -207,7 +207,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
         {/* Calculator + Live Retail Q&A */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Jewelry Cost Calculator */}
-          <section className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-5 space-y-4">
+          <section className="lg:col-span-5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-5 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
               <Calculator className="w-4 h-4 text-blue-500" />
               <span>Gold Jewelry Cost Estimator</span>
@@ -222,7 +222,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                   step="0.5"
                   value={grams}
                   onChange={(e) => setGrams(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm font-mono tabular-nums text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm font-mono tabular-nums text-slate-900 dark:text-white"
                 />
               </label>
               <label className="block space-y-1">
@@ -230,7 +230,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                 <select
                   value={karat}
                   onChange={(e) => setKarat(e.target.value as "22" | "24" | "18")}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
                 >
                   <option value="22">22K (Jewelry)</option>
                   <option value="24">24K (Coins / Bars)</option>
@@ -245,7 +245,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                   step="1"
                   value={makingPct}
                   onChange={(e) => setMakingPct(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm font-mono tabular-nums text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm font-mono tabular-nums text-slate-900 dark:text-white"
                 />
               </label>
               <label className="block space-y-1">
@@ -256,12 +256,12 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                   step="0.5"
                   value={gstPct}
                   onChange={(e) => setGstPct(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm font-mono tabular-nums text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm font-mono tabular-nums text-slate-900 dark:text-white"
                 />
               </label>
             </div>
 
-            <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-3.5 space-y-1.5 text-sm">
+            <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-3.5 space-y-1.5 text-sm">
               <div className="flex justify-between text-slate-600 dark:text-slate-400">
                 <span>Gold value ({weightNum}g × {karat}K)</span>
                 <span className="font-mono tabular-nums">{formatInr(baseGoldValue)}</span>
@@ -274,7 +274,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                 <span>GST ({gstNum}%)</span>
                 <span className="font-mono tabular-nums">{formatInr(gstValue)}</span>
               </div>
-              <div className="flex justify-between font-semibold text-slate-900 dark:text-white pt-1.5 border-t border-slate-200 dark:border-white/[0.08]">
+              <div className="flex justify-between font-semibold text-slate-900 dark:text-white pt-1.5 border-t border-sky-200/80 dark:border-sky-400/20">
                 <span>Estimated Total</span>
                 <span className="font-mono tabular-nums">{formatInr(totalEstimatedInr)}</span>
               </div>
@@ -282,7 +282,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
           </section>
 
           {/* Live Market & Chennai Retail Gold Rate Search */}
-          <section className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-5 space-y-4">
+          <section className="lg:col-span-7 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-5 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
               <Search className="w-4 h-4 text-blue-500" />
               <span>Retail Gold Rate & Finance Brief</span>
@@ -296,7 +296,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                   if (e.key === "Enter") askFinanceBrief();
                 }}
                 placeholder="e.g., Today's 22K Chennai gold rate or Nifty/Sensex news"
-                className="flex-1 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B0D11] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="flex-1 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <button
                 type="button"
@@ -320,7 +320,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                   key={s.label}
                   type="button"
                   onClick={() => askFinanceBrief(s.q)}
-                  className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                  className="text-xs px-2.5 py-1.5 rounded-lg border border-sky-200/80 dark:border-sky-400/20 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                 >
                   {s.label}
                 </button>
@@ -334,7 +334,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
             )}
 
             {briefAnswer && (
-              <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-4 space-y-3">
+              <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-4 space-y-3">
                 <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line">
                   {briefAnswer}
                 </p>
@@ -367,7 +367,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
         </div>
 
         {/* Live & Free Finance APIs Reference */}
-        <section className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101319] p-5 space-y-3">
+        <section className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-5 space-y-3">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
             Live Gold & Finance APIs You Can Use
           </h2>
@@ -375,7 +375,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
             {FREE_FINANCE_APIS.map((api) => (
               <div
                 key={api.name}
-                className="rounded-lg border border-slate-200/80 dark:border-white/[0.06] bg-slate-50 dark:bg-[#0B0D11] p-3.5 flex items-start justify-between gap-3"
+                className="rounded-lg border border-sky-200/70 dark:border-sky-400/14 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 p-3.5 flex items-start justify-between gap-3"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">

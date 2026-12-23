@@ -91,7 +91,7 @@ export function AgentActionCard({
   };
 
   return (
-    <div className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#131720] p-5 text-left transition-all">
+    <div className="w-full max-w-2xl rounded-2xl border border-sky-200/85 dark:border-sky-400/22 bg-white/78 dark:bg-[#071936]/72 backdrop-blur-md p-5 text-left transition-all">
       {/* Camera Vision Identification Card */}
       {card.kind === "vision" && (
         <div className="space-y-3">
@@ -124,7 +124,7 @@ export function AgentActionCard({
               <img
                 src={card.result.imagePreview}
                 alt={card.result.objectName}
-                className="w-full sm:w-32 h-28 object-cover rounded-xl border border-slate-200 dark:border-white/[0.08] shrink-0"
+                className="w-full sm:w-32 h-28 object-cover rounded-xl border border-sky-200/80 dark:border-sky-400/20 shrink-0"
               />
             )}
             <div className="space-y-2 min-w-0">
@@ -155,7 +155,7 @@ export function AgentActionCard({
             <button
               type="button"
               onClick={() => onNavigate("camera")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
             >
               <span>Open camera</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -216,7 +216,7 @@ export function AgentActionCard({
                     href={vid.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors space-y-1"
+                    className="p-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-slate-50/70 dark:bg-white/[0.02] hover:border-slate-300 dark:hover:border-white/[0.2] transition-colors space-y-1"
                   >
                     <div className="text-xs font-medium text-slate-900 dark:text-white">
                       {vid.title}
@@ -308,7 +308,7 @@ export function AgentActionCard({
             <button
               type="button"
               onClick={() => onNavigate("land")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
             >
               <span>Open TN Land Brain</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -316,7 +316,7 @@ export function AgentActionCard({
             <button
               type="button"
               onClick={() => onSpeakText(`${card.entry.topic}. ${card.entry.summary}`)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>Listen</span>
@@ -331,7 +331,7 @@ export function AgentActionCard({
                   href={v.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-sky-200/80 dark:border-sky-400/20 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2]"
                 >
                   <PlaySquare className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                   <span>{v.title}</span>
@@ -421,7 +421,7 @@ export function AgentActionCard({
                       // Ignore clipboard failures
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                 >
                   {copiedScript ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedScript ? "Copied" : "Copy script"}</span>
@@ -431,7 +431,7 @@ export function AgentActionCard({
             <button
               type="button"
               onClick={() => onNavigate("windows")}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
             >
               <span>Windows Apps</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -470,7 +470,7 @@ export function AgentActionCard({
             {card.lesson.summary}
           </p>
           {card.lesson.codeExample && (
-            <pre className="p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] overflow-x-auto text-xs font-mono text-slate-800 dark:text-slate-200">
+            <pre className="p-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 overflow-x-auto text-xs font-mono text-slate-800 dark:text-slate-200">
               <code>{card.lesson.codeExample}</code>
             </pre>
           )}
@@ -486,7 +486,7 @@ export function AgentActionCard({
             <button
               type="button"
               onClick={() => onSpeakText(`${card.lesson.title}. ${card.lesson.explanation}`)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>Listen</span>
@@ -547,7 +547,7 @@ export function AgentActionCard({
             <button
               type="button"
               onClick={() => onNavigate("code")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
             >
               <span>Open Code Studio</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -584,7 +584,7 @@ export function AgentActionCard({
               <span>Open full recipe</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
-            <button type="button" onClick={() => onSpeakText(`${card.recipe.title}. ${card.recipe.summary}`)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]">
+            <button type="button" onClick={() => onSpeakText(`${card.recipe.title}. ${card.recipe.summary}`)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]">
               <Volume2 className="w-3.5 h-3.5" />
               <span>Listen</span>
             </button>
@@ -612,19 +612,19 @@ export function AgentActionCard({
             </button>
           </div>
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-2.5">
+            <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-2.5">
               <div className="text-slate-500">8g Sovereign (22K)</div>
               <div className="font-mono font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
                 ₹{card.snapshot.gold22kPerSovereign8gInr.toLocaleString("en-IN")}
               </div>
             </div>
-            <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-2.5">
+            <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-2.5">
               <div className="text-slate-500">Silver / 1g</div>
               <div className="font-mono font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
                 ₹{card.snapshot.silverPerGramInr.toLocaleString("en-IN")}
               </div>
             </div>
-            <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06] p-2.5">
+            <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/70 dark:border-sky-400/14 p-2.5">
               <div className="text-slate-500">USD / INR</div>
               <div className="font-mono font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
                 ₹{card.snapshot.usdToInr.toFixed(2)}
@@ -678,7 +678,7 @@ export function AgentActionCard({
                 <ExternalLink className="w-3 h-3" />
               </a>
             ))}
-            <button type="button" onClick={() => onNavigate("bookings")} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200">
+            <button type="button" onClick={() => onNavigate("bookings")} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200">
               <span>Track Bookings</span>
               <ArrowRight className="w-3 h-3" />
             </button>
@@ -790,7 +790,7 @@ export function AgentActionCard({
             <button
               type="button"
               onClick={() => onNavigate("jobs")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
             >
               <span>Open tracker</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -942,7 +942,7 @@ export function AgentActionCard({
           </div>
 
           {card.briefingText && (
-            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] p-3.5 space-y-2">
+            <div className="rounded-xl border border-sky-200/75 dark:border-sky-400/18 bg-slate-50/70 dark:bg-white/[0.03] p-3.5 space-y-2">
               <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                 {card.briefingText}
               </p>
@@ -966,7 +966,7 @@ export function AgentActionCard({
                 {card.smsUrl && (
                   <a
                     href={card.smsUrl}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>Send SMS</span>
@@ -977,7 +977,7 @@ export function AgentActionCard({
                     href={card.whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>WhatsApp</span>
@@ -1009,7 +1009,7 @@ export function AgentActionCard({
                 <button
                   type="button"
                   onClick={() => onNavigate("settings")}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                 >
                   <span>Set iPhone number</span>
                 </button>
@@ -1054,7 +1054,7 @@ export function AgentActionCard({
                 onUpdateMailDraft({ ...mailDraft, sender: e.target.value })
               }
               placeholder="From (optional)"
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.03] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
             <input
               type="text"
@@ -1063,7 +1063,7 @@ export function AgentActionCard({
                 onUpdateMailDraft({ ...mailDraft, subject: e.target.value })
               }
               placeholder="Subject"
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.03] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
           </div>
 
@@ -1074,7 +1074,7 @@ export function AgentActionCard({
             }
             rows={4}
             placeholder="Paste email text here, or import a .eml / .txt file..."
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.03] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 resize-y"
+            className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 resize-y"
           />
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -1098,7 +1098,7 @@ export function AgentActionCard({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Load .eml file</span>

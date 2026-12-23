@@ -201,7 +201,7 @@ export function ProfessorView({
                 className={`text-left p-4 rounded-xl border transition-colors ${
                   active
                     ? "border-blue-500/50 bg-blue-50/40 dark:bg-blue-500/10"
-                    : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] hover:border-slate-300 dark:hover:border-white/[0.2]"
+                    : "border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md hover:border-slate-300 dark:hover:border-white/[0.2]"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -230,7 +230,7 @@ export function ProfessorView({
             e.preventDefault();
             void generateLesson();
           }}
-          className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-4 space-y-3"
+          className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center gap-2">
             {TRACKS.map((t) => (
@@ -241,7 +241,7 @@ export function ProfessorView({
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   track === t
                     ? "bg-slate-900 dark:bg-blue-600 text-white"
-                    : "border border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                    : "border border-sky-200/85 dark:border-sky-400/22 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                 }`}
               >
                 {t}
@@ -252,7 +252,7 @@ export function ProfessorView({
               value={level}
               onChange={(e) => setLevel(e.target.value as ProfessorLevel)}
               aria-label="Lesson difficulty"
-              className="ml-auto px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.04] text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              className="ml-auto px-3 py-1.5 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.04] text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
             >
               {LEVELS.map((lvl) => (
                 <option key={lvl} value={lvl}>
@@ -268,7 +268,7 @@ export function ProfessorView({
               value={customTrack}
               onChange={(e) => setCustomTrack(e.target.value)}
               placeholder="Custom subject (e.g. Excel, Machine Learning, JavaScript, Communication)..."
-              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
           )}
 
@@ -278,7 +278,7 @@ export function ProfessorView({
               value={topicInput}
               onChange={(e) => setTopicInput(e.target.value)}
               placeholder={`Optional specific topic in ${track === "Custom" ? customTrack || "your subject" : track} (leave blank for next lesson)...`}
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+              className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-sky-200/80 dark:border-sky-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
             />
             <button
               type="submit"
@@ -313,7 +313,7 @@ export function ProfessorView({
 
         {/* Lesson list + detail view */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] divide-y divide-slate-200/80 dark:divide-white/[0.06] overflow-hidden">
+          <div className="lg:col-span-4 rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md divide-y divide-slate-200/80 dark:divide-white/[0.06] overflow-hidden">
             {lessons.map((l) => {
               const selected = activeLesson?.id === l.id;
               return (
@@ -350,7 +350,7 @@ export function ProfessorView({
 
           <div className="lg:col-span-8">
             {activeLesson ? (
-              <article className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-5 sm:p-6 space-y-5">
+              <article className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
@@ -380,7 +380,7 @@ export function ProfessorView({
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         activeLesson.completed
                           ? "border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                          : "border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                          : "border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                       }`}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
@@ -402,8 +402,8 @@ export function ProfessorView({
                 </p>
 
                 {activeLesson.codeExample && (
-                  <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] overflow-hidden">
-                    <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-200 dark:border-white/[0.08] text-xs font-mono text-slate-500 dark:text-slate-400">
+                  <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-1.5 border-b border-sky-200/80 dark:border-sky-400/20 text-xs font-mono text-slate-500 dark:text-slate-400">
                       <span>{activeLesson.codeLanguage}</span>
                       <button
                         type="button"
@@ -445,7 +445,7 @@ export function ProfessorView({
                 )}
 
                 {activeLesson.quizQuestion && activeLesson.quizOptions.length > 0 && (
-                  <div className="space-y-2.5 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="space-y-2.5 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                     <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       Quick check quiz
                     </div>
@@ -457,7 +457,7 @@ export function ProfessorView({
                         const isPicked = selectedQuizOption === idx;
                         const isCorrect = idx === activeLesson.quizAnswerIndex;
                         let style =
-                          "border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.03] text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2]";
+                          "border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2]";
                         if (selectedQuizOption !== null) {
                           if (isCorrect) {
                             style =
@@ -491,14 +491,14 @@ export function ProfessorView({
                 )}
 
                 {activeLesson.videos.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-sky-200/70 dark:border-sky-400/14">
                     {activeLesson.videos.map((v, i) => (
                       <a
                         key={`${v.url}-${i}`}
                         href={v.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2]"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/80 dark:border-sky-400/20 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2]"
                       >
                         <PlaySquare className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                         <span>{v.title}</span>
@@ -509,7 +509,7 @@ export function ProfessorView({
                 )}
               </article>
             ) : (
-              <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-12 text-center space-y-2">
+              <div className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-12 text-center space-y-2">
                 <GraduationCap className="w-7 h-7 text-slate-400 mx-auto" />
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                   Pick Python, Power BI, or SQL above to start learning

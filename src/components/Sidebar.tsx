@@ -125,28 +125,28 @@ export function Sidebar({
   ];
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-[#101319] border-r border-slate-200 dark:border-white/[0.07]">
+    <div className="flex flex-col h-full bg-white/74 dark:bg-[#051226]/72 backdrop-blur-md border-r border-sky-200/80 dark:border-sky-400/15">
       {/* Brand header */}
-      <div className="flex items-center justify-between h-14 px-5 shrink-0 border-b border-slate-200/80 dark:border-white/[0.06]">
+      <div className="flex items-center justify-between h-14 px-5 shrink-0 border-b border-sky-200/70 dark:border-sky-400/12">
         <button
           type="button"
           onClick={() => {
             onSelectView("voice");
             onCloseMobile();
           }}
-          className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-w-0"
+          className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded min-w-0"
         >
-          <div className="font-display text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
+          <div className="font-display text-[17px] font-semibold tracking-tight text-slate-900 dark:text-sky-50 leading-tight truncate">
             {assistantName || "Jarvis"}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+          <div className="text-[11px] text-sky-700/80 dark:text-sky-300/75 truncate">
             For {userName.trim() || "Sudharsan"}
           </div>
         </button>
         <button
           type="button"
           onClick={onCloseMobile}
-          className="md:hidden p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5"
+          className="md:hidden p-1.5 rounded-md text-slate-600 dark:text-sky-200 hover:text-slate-900 dark:hover:text-white hover:bg-sky-100/70 dark:hover:bg-sky-400/10"
           aria-label="Close navigation"
         >
           <X className="w-4 h-4" />
@@ -157,7 +157,7 @@ export function Sidebar({
       <nav className="flex-1 px-3 py-3 space-y-4 overflow-y-auto" aria-label="Workspace sections">
         {navGroups.map((group) => (
           <div key={group.label} className="space-y-0.5">
-            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-sky-700/65 dark:text-sky-300/55">
               {group.label}
             </div>
             {group.items.map((item) => {
@@ -173,16 +173,16 @@ export function Sidebar({
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                     isActive
-                      ? "bg-slate-100 dark:bg-white/[0.08] text-slate-900 dark:text-white"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                      ? "bg-sky-500/14 dark:bg-sky-400/18 text-sky-900 dark:text-sky-100 ring-1 ring-sky-400/35 dark:ring-sky-400/30"
+                      : "text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-sky-500/8 dark:hover:bg-sky-400/10"
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-sky-600 dark:text-sky-300" : ""}`} />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {typeof item.count === "number" && item.count > 0 && (
-                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] font-mono tabular-nums text-sky-700/80 dark:text-sky-300/80">
                       {item.count}
                     </span>
                   )}
@@ -194,26 +194,26 @@ export function Sidebar({
       </nav>
 
       {/* Footer: theme toggle & local clock */}
-      <div className="px-4 py-3 border-t border-slate-200/80 dark:border-white/[0.06] flex items-center justify-between shrink-0">
+      <div className="px-4 py-3 border-t border-sky-200/70 dark:border-sky-400/12 flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={onToggleTheme}
-          className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-sky-100 hover:text-slate-950 dark:hover:text-white hover:bg-sky-500/10 dark:hover:bg-sky-400/12 transition-colors whitespace-nowrap shrink-0"
           aria-label="Toggle color theme"
         >
           {theme === "dark" ? (
             <>
-              <Sun className="w-3.5 h-3.5" />
+              <Sun className="w-3.5 h-3.5 text-sky-300" />
               <span>Light</span>
             </>
           ) : (
             <>
-              <Moon className="w-3.5 h-3.5" />
+              <Moon className="w-3.5 h-3.5 text-sky-700" />
               <span>Dark</span>
             </>
           )}
         </button>
-        <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+        <span className="text-xs font-mono tabular-nums text-sky-700/80 dark:text-sky-300/80">
           {clockText}
         </span>
       </div>
@@ -222,7 +222,7 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="hidden md:block w-[236px] shrink-0 h-full">
+      <aside className="hidden md:block w-[236px] shrink-0 h-full relative z-20">
         {sidebarContent}
       </aside>
 
