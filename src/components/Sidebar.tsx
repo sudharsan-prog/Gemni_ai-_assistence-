@@ -1,16 +1,27 @@
 import { useEffect, useState } from "react";
 import {
+  BookOpen,
   Briefcase,
   Camera,
   CheckSquare,
+  ChefHat,
   Code2,
+  Coins,
+  FileSearch,
   FileText,
+  Film,
+  GraduationCap,
+  Heart,
   HeartPulse,
+  Languages,
   Mic,
+  Monitor,
   Moon,
+  Newspaper,
   Phone,
   Settings,
   Sun,
+  Ticket,
   Timer,
   X,
 } from "lucide-react";
@@ -18,6 +29,7 @@ import type { ThemeMode, ViewId } from "../types/jarvis";
 
 interface SidebarProps {
   assistantName: string;
+  userName: string;
   activeView: ViewId;
   onSelectView: (view: ViewId) => void;
   openTasksCount: number;
@@ -26,14 +38,26 @@ interface SidebarProps {
   runningTimersCount: number;
   applicationsCount: number;
   skillsCount: number;
+  landEntriesCount: number;
   theme: ThemeMode;
   onToggleTheme: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
+interface NavGroup {
+  label: string;
+  items: Array<{
+    id: ViewId;
+    label: string;
+    icon: typeof Mic;
+    count?: number;
+  }>;
+}
+
 export function Sidebar({
   assistantName,
+  userName,
   activeView,
   onSelectView,
   openTasksCount,
@@ -42,6 +66,7 @@ export function Sidebar({
   runningTimersCount,
   applicationsCount,
   skillsCount,
+  landEntriesCount,
   theme,
   onToggleTheme,
   mobileOpen,
@@ -60,22 +85,43 @@ export function Sidebar({
     return () => clearInterval(id);
   }, []);
 
-  const navItems: Array<{
-    id: ViewId;
-    label: string;
-    icon: typeof Mic;
-    count?: number;
-  }> = [
-    { id: "voice", label: "Voice", icon: Mic },
-    { id: "camera", label: "Camera", icon: Camera },
-    { id: "health", label: "Health", icon: HeartPulse },
-    { id: "jobs", label: "Jobs", icon: Briefcase, count: applicationsCount },
-    { id: "code", label: "Code Studio", icon: Code2, count: skillsCount },
-    { id: "contacts", label: "Contacts", icon: Phone, count: contactsCount },
-    { id: "tasks", label: "Tasks", icon: CheckSquare, count: openTasksCount },
-    { id: "notes", label: "Notes", icon: FileText, count: notesCount },
-    { id: "timers", label: "Timers", icon: Timer, count: runningTimersCount },
-    { id: "settings", label: "Settings", icon: Settings },
+  const navGroups: NavGroup[] = [
+    {
+      label: "Companion",
+      items: [
+        { id: "voice", label: "Voice", icon: Mic },
+        { id: "buddy", label: "Buddy", icon: Heart },
+        { id: "translator", label: "Translator", icon: Languages },
+      ],
+    },
+    {
+      label: "Intelligence",
+      items: [
+        { id: "professor", label: "Professor", icon: GraduationCap },
+        { id: "research", label: "Research & Docs", icon: FileSearch },
+        { id: "news", label: "Today's News", icon: Newspaper },
+        { id: "cooking", label: "Cooking", icon: ChefHat },
+        { id: "finance", label: "Gold & Finance", icon: Coins },
+        { id: "video", label: "Video Summary", icon: Film },
+        { id: "bookings", label: "Bookings", icon: Ticket },
+        { id: "camera", label: "Camera", icon: Camera },
+        { id: "land", label: "TN Land Brain", icon: BookOpen, count: landEntriesCount },
+        { id: "health", label: "Health", icon: HeartPulse },
+        { id: "jobs", label: "Jobs", icon: Briefcase, count: applicationsCount },
+      ],
+    },
+    {
+      label: "Workspace",
+      items: [
+        { id: "windows", label: "Windows Apps", icon: Monitor },
+        { id: "code", label: "Code Studio", icon: Code2, count: skillsCount },
+        { id: "contacts", label: "Contacts", icon: Phone, count: contactsCount },
+        { id: "tasks", label: "Tasks", icon: CheckSquare, count: openTasksCount },
+        { id: "notes", label: "Notes", icon: FileText, count: notesCount },
+        { id: "timers", label: "Timers", icon: Timer, count: runningTimersCount },
+        { id: "settings", label: "Settings", icon: Settings },
+      ],
+    },
   ];
 
   const sidebarContent = (
@@ -88,9 +134,14 @@ export function Sidebar({
             onSelectView("voice");
             onCloseMobile();
           }}
-          className="font-display text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+          className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-w-0"
         >
-          {assistantName || "Jarvis"}
+          <div className="font-display text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
+            {assistantName || "Jarvis"}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            For {userName.trim() || "Sudharsan"}
+          </div>
         </button>
         <button
           type="button"
@@ -102,37 +153,44 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto" aria-label="Workspace sections">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeView === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                onSelectView(item.id);
-                onCloseMobile();
-              }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 ${
-                isActive
-                  ? "bg-slate-100 dark:bg-white/[0.08] text-slate-900 dark:text-white"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
-              }`}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </span>
-              {typeof item.count === "number" && item.count > 0 && (
-                <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                  {item.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      {/* Grouped navigation */}
+      <nav className="flex-1 px-3 py-3 space-y-4 overflow-y-auto" aria-label="Workspace sections">
+        {navGroups.map((group) => (
+          <div key={group.label} className="space-y-0.5">
+            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              {group.label}
+            </div>
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectView(item.id);
+                    onCloseMobile();
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? "bg-slate-100 dark:bg-white/[0.08] text-slate-900 dark:text-white"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {typeof item.count === "number" && item.count > 0 && (
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       {/* Footer: theme toggle & local clock */}

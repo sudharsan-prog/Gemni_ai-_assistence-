@@ -6,7 +6,8 @@ import {
   isSpeechSynthesisSupported,
   speakText,
 } from "../lib/voice";
-import type { JarvisPreferences, ThinkingLevel } from "../types/jarvis";
+import { SUPPORTED_LANGUAGES } from "../types/jarvis";
+import type { AIProvider, JarvisPreferences, SupportedLang, ThinkingLevel } from "../types/jarvis";
 
 interface SettingsViewProps {
   preferences: JarvisPreferences;
@@ -26,7 +27,58 @@ export function SettingsView({
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [ollamaChecking, setOllamaChecking] = useState(false);
+  const [ollamaStatus, setOllamaStatus] = useState<{
+    ok: boolean;
+    message: string;
+    models: string[];
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleCheckOllama = async () => {
+    setOllamaChecking(true);
+    setOllamaStatus(null);
+    try {
+      const res = await fetch("/api/jarvis/ollama/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ollamaUrl: preferences.ollamaUrl }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        models?: string[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setOllamaStatus({
+          ok: false,
+          message: data.error || "Could not connect to local Ollama.",
+          models: [],
+        });
+      } else {
+        const models = Array.isArray(data.models) ? data.models : [];
+        setOllamaStatus({
+          ok: true,
+          message:
+            models.length > 0
+              ? `Connected! Found ${models.length} local model${models.length === 1 ? "" : "s"}.`
+              : "Connected to Ollama, no models pulled yet. Run: ollama pull llama3.2",
+          models,
+        });
+        if (models.length > 0 && !models.includes(preferences.ollamaModel)) {
+          onUpdatePreferences({ ollamaModel: models[0] });
+        }
+      }
+    } catch {
+      setOllamaStatus({
+        ok: false,
+        message: "Failed to reach server while checking Ollama.",
+        models: [],
+      });
+    } finally {
+      setOllamaChecking(false);
+    }
+  };
 
   useEffect(() => {
     if (!isSpeechSynthesisSupported()) return;
@@ -49,14 +101,24 @@ export function SettingsView({
   };
 
   const handleTestVoice = () => {
-    speakText(
-      `Hello${preferences.userName ? ` ${preferences.userName}` : ""}. I am ${preferences.assistantName || "Jarvis"}, ready to help you by voice.`,
-      {
-        voiceURI: preferences.voiceURI,
-        rate: preferences.speechRate,
-        pitch: preferences.speechPitch,
-      }
-    );
+    const name = preferences.userName.trim() || "Sudharsan";
+    const sample =
+      preferences.language === "ta"
+        ? `வணக்கம் ${name}! நான் உங்கள் நண்பி ${preferences.assistantName || "ஜார்விஸ்"}.`
+        : preferences.language === "ml"
+        ? `നമസ്കാരം ${name}! ഞാൻ ${preferences.assistantName || "ജാർവിസ്"} ആണ്.`
+        : preferences.language === "kn"
+        ? `ನಮಸ್ಕಾರ ${name}! ನಾನು ನಿಮ್ಮ ಸ್ನೇಹಿತೆ ${preferences.assistantName || "ಜಾರ್ವಿಸ್"}.`
+        : preferences.language === "hi"
+        ? `नमस्ते ${name}! मैं आपकी दोस्त ${preferences.assistantName || "जार्विस"} हूँ।`
+        : `Hi ${name}! I am ${preferences.assistantName || "Jarvis"}, ready to help you by voice.`;
+
+    speakText(sample, {
+      voiceURI: preferences.voiceURI,
+      lang: preferences.language,
+      rate: preferences.speechRate,
+      pitch: preferences.speechPitch,
+    });
   };
 
   return (
@@ -105,6 +167,72 @@ export function SettingsView({
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Primary voice language
+              </span>
+              <select
+                value={preferences.language}
+                onChange={(e) =>
+                  onUpdatePreferences({ language: e.target.value as SupportedLang })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              >
+                {SUPPORTED_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label} — {l.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Your iPhone number (for briefing calls)
+              </span>
+              <input
+                type="tel"
+                value={preferences.iosPhoneNumber}
+                onChange={(e) =>
+                  onUpdatePreferences({ iosPhoneNumber: e.target.value })
+                }
+                placeholder="+91 98765 43210"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] font-mono text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              />
+            </label>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 pt-1">
+            <div>
+              <div className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                Greet on every open or refresh
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Say &ldquo;Hi {preferences.userName.trim() || "Sudharsan"}&rdquo; aloud whenever Jarvis loads.
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={preferences.greetOnOpen}
+              onClick={() =>
+                onUpdatePreferences({ greetOnOpen: !preferences.greetOnOpen })
+              }
+              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
+                preferences.greetOnOpen
+                  ? "bg-blue-600"
+                  : "bg-slate-300 dark:bg-white/[0.15]"
+              }`}
+            >
+              <span
+                className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                  preferences.greetOnOpen ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
           </div>
 
           <label className="block space-y-1.5">
@@ -181,6 +309,127 @@ export function SettingsView({
               ))}
             </div>
           </div>
+        </section>
+
+        {/* AI Brain Engine (Cloud Gemini vs Local Ollama) */}
+        <section className="space-y-4 pt-4 border-t border-slate-200 dark:border-white/[0.08]">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              AI brain engine (Cloud Gemini / Local Ollama)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+              Use Gemini Cloud for live web search &amp; agent tools, or switch to Local Ollama when running Jarvis locally in VS Code on your laptop.
+            </p>
+          </div>
+
+          <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-white/[0.06]">
+            {(
+              [
+                { id: "gemini", label: "Gemini (Cloud + Tools)" },
+                { id: "ollama", label: "Local Ollama" },
+              ] as Array<{ id: AIProvider; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onUpdatePreferences({ aiProvider: opt.id })}
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  preferences.aiProvider === opt.id
+                    ? "bg-white dark:bg-[#232A38] text-slate-900 dark:text-white shadow-sm"
+                    : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Ollama server URL
+              </span>
+              <input
+                type="text"
+                value={preferences.ollamaUrl}
+                onChange={(e) => onUpdatePreferences({ ollamaUrl: e.target.value })}
+                placeholder="http://localhost:11434"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              />
+            </label>
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Local model name
+              </span>
+              <input
+                type="text"
+                value={preferences.ollamaModel}
+                onChange={(e) => onUpdatePreferences({ ollamaModel: e.target.value })}
+                placeholder="qwen3:8b"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              />
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {[
+                  { model: "qwen3:8b", hint: "Tamil/Tanglish (your repo)" },
+                  { model: "llama3.2", hint: "Fast general" },
+                ].map((preset) => (
+                  <button
+                    key={preset.model}
+                    type="button"
+                    onClick={() => onUpdatePreferences({ ollamaModel: preset.model })}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-mono border transition-colors ${
+                      preferences.ollamaModel === preset.model
+                        ? "border-blue-500 bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                        : "border-slate-200 dark:border-white/[0.1] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    {preset.model} · {preset.hint}
+                  </button>
+                ))}
+              </div>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void handleCheckOllama()}
+              disabled={ollamaChecking}
+              className="px-4 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-40"
+            >
+              {ollamaChecking ? "Checking Ollama..." : "Check Ollama connection"}
+            </button>
+            {ollamaStatus && (
+              <span
+                className={`text-xs ${
+                  ollamaStatus.ok
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-amber-600 dark:text-amber-400"
+                }`}
+              >
+                {ollamaStatus.message}
+              </span>
+            )}
+          </div>
+
+          {ollamaStatus && ollamaStatus.models.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {ollamaStatus.models.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => onUpdatePreferences({ ollamaModel: m, aiProvider: "ollama" })}
+                  className={`px-2.5 py-1 rounded-md font-mono text-[11px] border transition-colors ${
+                    preferences.ollamaModel === m
+                      ? "border-blue-500 bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                      : "border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Female Voice settings */}

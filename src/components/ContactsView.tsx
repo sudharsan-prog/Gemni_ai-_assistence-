@@ -1,23 +1,45 @@
 import { useMemo, useState } from "react";
-import { Phone, Plus, Search, Trash2 } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  MessageSquare,
+  Phone,
+  Plus,
+  Search,
+  Smartphone,
+  Trash2,
+  Volume2,
+} from "lucide-react";
 import { sanitizePhoneForTel } from "../lib/storage";
 import type { ContactItem } from "../types/jarvis";
 
 interface ContactsViewProps {
   contacts: ContactItem[];
+  userName: string;
+  iosPhoneNumber: string;
+  pendingBriefingText: string;
   onAddContact: (name: string, phone: string, relationship?: string) => void;
   onDeleteContact: (id: string) => void;
+  onSpeakBriefing: (text: string) => void;
+  onUpdateIosPhone: (phone: string) => void;
 }
 
 export function ContactsView({
   contacts,
+  userName,
+  iosPhoneNumber,
+  pendingBriefingText,
   onAddContact,
   onDeleteContact,
+  onSpeakBriefing,
+  onUpdateIosPhone,
 }: ContactsViewProps) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [relationship, setRelationship] = useState("");
   const [search, setSearch] = useState("");
+  const [copiedTip, setCopiedTip] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -40,18 +62,118 @@ export function ContactsView({
     setRelationship("");
   };
 
+  const iosDigits = sanitizePhoneForTel(iosPhoneNumber);
+  const encodedBriefing = encodeURIComponent(pendingBriefingText);
+  const iosTelUrl = iosDigits ? `tel:${iosDigits}` : "";
+  const iosSmsUrl = iosDigits ? `sms:${iosDigits}&body=${encodedBriefing}` : "";
+  const iosWaUrl = iosDigits
+    ? `https://wa.me/${iosDigits.replace(/^\+/, "")}?text=${encodedBriefing}`
+    : "";
+
+  const shortcutTip = `On iPhone Shortcuts: Create a Personal Automation (e.g. Time of Day 9:00 AM) -> Action "Open URLs" (${window.location.origin}) -> Action "Speak Text" ("${pendingBriefingText}").`;
+
+  const handleCopyTip = async () => {
+    try {
+      await navigator.clipboard.writeText(shortcutTip);
+      setCopiedTip(true);
+      setTimeout(() => setCopiedTip(false), 1600);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
   return (
     <div className="h-full overflow-y-auto px-4 md:px-8 py-6">
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className="max-w-4xl mx-auto space-y-6 pb-8">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            Contacts
+            Contacts &amp; iPhone Briefing
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Save phone numbers locally so you can say &ldquo;Call Mom&rdquo; or tap to dial directly.
+            Save phone numbers locally to call by voice, or send your pending works briefing straight to your iPhone.
           </p>
         </div>
 
+        {/* iPhone Briefing Call panel */}
+        <section className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820] p-5 space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Smartphone className="w-4.5 h-4.5" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                {userName || "Sudharsan"}&rsquo;s iOS briefing call
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Save your iPhone number to call, SMS, or WhatsApp your pending tasks summary in one tap.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="tel"
+              value={iosPhoneNumber}
+              onChange={(e) => onUpdateIosPhone(e.target.value)}
+              placeholder="Your iPhone number (e.g. +91 98765 43210)"
+              className="flex-1 px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] font-mono text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+            />
+            <button
+              type="button"
+              onClick={() => onSpeakBriefing(pendingBriefingText)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] whitespace-nowrap shrink-0"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>Speak briefing</span>
+            </button>
+          </div>
+
+          <p className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.06] p-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+            {pendingBriefingText}
+          </p>
+
+          {iosDigits && (
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={iosTelUrl}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>Call my iPhone</span>
+              </a>
+              <a
+                href={iosSmsUrl}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Send via SMS</span>
+              </a>
+              <a
+                href={iosWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Send via WhatsApp</span>
+              </a>
+            </div>
+          )}
+
+          <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Tip: Use iPhone Shortcuts for automated daily spoken reminders.</span>
+            <button
+              type="button"
+              onClick={handleCopyTip}
+              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              {copiedTip ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              <span>{copiedTip ? "Copied setup" : "Copy iOS Shortcut tip"}</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Add contact form */}
         <form
           onSubmit={handleSubmit}
           className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#141820]"

@@ -1,10 +1,20 @@
-import { Camera, Mic, MicOff, Repeat, Square, Volume2 } from "lucide-react";
+import {
+  Camera,
+  HelpCircle,
+  Mic,
+  MicOff,
+  Phone,
+  Repeat,
+  Square,
+  Volume2,
+} from "lucide-react";
 import { VoiceCoreOrb } from "./VoiceCoreOrb";
 import { AgentActionCard } from "./AgentActionCard";
+import { SUPPORTED_LANGUAGES } from "../types/jarvis";
 import type {
   AgentCardPayload,
   LocalEmailDraft,
-  QuickCommand,
+  SupportedLang,
   ViewId,
   VoicePhase,
 } from "../types/jarvis";
@@ -12,6 +22,8 @@ import type {
 interface VoiceConsoleViewProps {
   assistantName: string;
   userName: string;
+  language: SupportedLang;
+  openTasksCount: number;
   voicePhase: VoicePhase;
   speechSupported: boolean;
   isListening: boolean;
@@ -23,10 +35,12 @@ interface VoiceConsoleViewProps {
   voiceError: string | null;
   activeCard: AgentCardPayload | null;
   mailDraft: LocalEmailDraft;
-  quickCommands: QuickCommand[];
+  onChangeLanguage: (lang: SupportedLang) => void;
+  onReplayGreeting: () => void;
+  onShowAbilities: () => void;
+  onTriggerBriefingCall: () => void;
   onOrbPress: () => void;
   onToggleHandsFree: () => void;
-  onRunCommand: (spokenText: string) => void;
   onReplayReply: () => void;
   onStopSpeaking: () => void;
   onSpeakText: (text: string) => void;
@@ -39,6 +53,8 @@ interface VoiceConsoleViewProps {
 export function VoiceConsoleView({
   assistantName,
   userName,
+  language,
+  openTasksCount,
   voicePhase,
   speechSupported,
   isListening,
@@ -50,10 +66,12 @@ export function VoiceConsoleView({
   voiceError,
   activeCard,
   mailDraft,
-  quickCommands,
+  onChangeLanguage,
+  onReplayGreeting,
+  onShowAbilities,
+  onTriggerBriefingCall,
   onOrbPress,
   onToggleHandsFree,
-  onRunCommand,
   onReplayReply,
   onStopSpeaking,
   onSpeakText,
@@ -62,6 +80,7 @@ export function VoiceConsoleView({
   onNavigate,
   onDismissCard,
 }: VoiceConsoleViewProps) {
+  const displayName = userName.trim() || "Sudharsan";
   const phaseLabel =
     voicePhase === "listening"
       ? "Listening — tap to stop"
@@ -70,46 +89,97 @@ export function VoiceConsoleView({
       : voicePhase === "speaking"
       ? "Speaking — tap to interrupt"
       : speechSupported
-      ? "Tap to speak"
+      ? "Tap orb or press Space to speak"
       : "Voice input unavailable in this browser";
 
   const activeTranscript = isListening
     ? interimTranscript || "Listening for your command..."
     : lastSpokenInput;
 
+  const greetingLine =
+    language === "ta"
+      ? `வணக்கம் ${displayName}!`
+      : language === "ml"
+      ? `നമസ്കാരം ${displayName}!`
+      : language === "kn"
+      ? `ನಮಸ್ಕಾರ ${displayName}!`
+      : language === "hi"
+      ? `नमस्ते ${displayName}!`
+      : `Hi ${displayName}!`;
+
   return (
-    <div className="h-full overflow-y-auto px-4 md:px-8">
-      <div className="max-w-3xl mx-auto min-h-full flex flex-col items-center justify-center py-8 sm:py-12 gap-7">
-        {/* Heading only when idle with no active answer yet */}
-        {!spokenReply && !activeTranscript && !activeCard && (
-          <div className="text-center space-y-1.5">
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-              {userName.trim()
-                ? `Listening whenever you are, ${userName.trim()}`
-                : `${assistantName || "Jarvis"} voice console`}
+    <div className="h-full overflow-y-auto px-4 md:px-8 relative">
+      <div className="max-w-3xl mx-auto min-h-full flex flex-col items-center justify-center py-6 sm:py-10 gap-6">
+        {/* Compact language switch bar */}
+        <div
+          className="inline-flex flex-wrap items-center justify-center p-1 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#131720] gap-0.5"
+          role="group"
+          aria-label="Voice language"
+        >
+          {SUPPORTED_LANGUAGES.map((lang) => {
+            const active = language === lang.code;
+            return (
+              <button
+                key={lang.code}
+                type="button"
+                onClick={() => onChangeLanguage(lang.code)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? "bg-slate-900 dark:bg-blue-600 text-white"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                {lang.code === "en" ? "EN" : lang.nativeLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Personal greeting for Sudharsan */}
+        {!activeCard && !spokenReply && !activeTranscript && (
+          <div className="text-center space-y-2">
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 dark:text-white">
+              {greetingLine}
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Speak naturally or press Space to scan objects, check health tips, weather, rules, Amazon deals, mail, or calls.
+            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">
+              {assistantName || "Jarvis"} is ready by voice.{" "}
+              {openTasksCount > 0
+                ? `You have ${openTasksCount} pending ${openTasksCount === 1 ? "task" : "tasks"} today.`
+                : "Your task list is all clear right now."}
             </p>
           </div>
         )}
 
         {/* Primary interactive Voice Orb */}
         <div className="flex flex-col items-center gap-4">
-          <button
-            type="button"
-            onClick={onOrbPress}
-            className="group relative rounded-full p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-transform active:scale-[0.97]"
-            aria-label={
-              isListening
-                ? "Stop listening"
-                : voicePhase === "speaking"
-                ? "Stop speaking"
-                : "Start speaking to Jarvis"
-            }
-          >
-            <VoiceCoreOrb phase={voicePhase} size="xl" />
-          </button>
+          <div className="relative flex items-center justify-center">
+            {voicePhase !== "idle" && (
+              <div
+                aria-hidden="true"
+                className={`absolute inset-0 rounded-full blur-2xl opacity-30 transition-opacity ${
+                  voicePhase === "listening"
+                    ? "bg-blue-500"
+                    : voicePhase === "speaking"
+                    ? "bg-emerald-500"
+                    : "bg-indigo-500"
+                }`}
+              />
+            )}
+            <button
+              type="button"
+              onClick={onOrbPress}
+              className="group relative rounded-full p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-transform active:scale-[0.97]"
+              aria-label={
+                isListening
+                  ? "Stop listening"
+                  : voicePhase === "speaking"
+                  ? "Stop speaking"
+                  : "Start speaking to Jarvis"
+              }
+            >
+              <VoiceCoreOrb phase={voicePhase} size="xl" />
+            </button>
+          </div>
 
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
             {isListening ? (
@@ -120,8 +190,35 @@ export function VoiceConsoleView({
             <span>{phaseLabel}</span>
           </div>
 
-          {/* Secondary voice interaction controls */}
+          {/* Clean voice controls (no quick command tabs below) */}
           <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={onReplayGreeting}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>Say Hi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onShowAbilities}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>What can you do?</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onTriggerBriefingCall}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span>Briefing call</span>
+            </button>
+
             <button
               type="button"
               onClick={onToggleHandsFree}
@@ -152,7 +249,7 @@ export function VoiceConsoleView({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0"
               >
                 <Square className="w-3 h-3 fill-current" />
-                <span>Stop voice</span>
+                <span>Stop</span>
               </button>
             ) : (
               spokenReply && (
@@ -169,9 +266,9 @@ export function VoiceConsoleView({
           </div>
         </div>
 
-        {/* Live single-turn spoken caption (NO chat history) */}
+        {/* Single-turn spoken caption (NO chat history) */}
         {(activeTranscript || spokenReply || replyError || voiceError) && (
-          <div className="w-full max-w-2xl text-center space-y-3 px-2">
+          <div className="w-full max-w-2xl text-center space-y-2.5 px-2">
             {activeTranscript && (
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 &ldquo;{activeTranscript}&rdquo;
@@ -192,7 +289,7 @@ export function VoiceConsoleView({
           </div>
         )}
 
-        {/* Active interactive agent result card */}
+        {/* Active interactive result card */}
         {activeCard && (
           <AgentActionCard
             card={activeCard}
@@ -204,22 +301,6 @@ export function VoiceConsoleView({
             onDismiss={onDismissCard}
           />
         )}
-
-        {/* One-tap spoken command triggers */}
-        <div className="w-full max-w-2xl pt-2">
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {quickCommands.map((cmd) => (
-              <button
-                key={cmd.id}
-                type="button"
-                onClick={() => onRunCommand(cmd.spoken)}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#131720] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/[0.2] hover:bg-slate-50 dark:hover:bg-[#181D28] transition-colors whitespace-nowrap shrink-0"
-              >
-                {cmd.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );

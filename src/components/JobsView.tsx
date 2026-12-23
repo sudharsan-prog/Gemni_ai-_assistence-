@@ -1,13 +1,17 @@
 import { useMemo, useState } from "react";
 import {
   Briefcase,
+  Check,
+  Copy,
+  Download,
   ExternalLink,
   Mic,
+  MousePointerClick,
   Plus,
   Search,
   Trash2,
 } from "lucide-react";
-import { buildJobPortalLinks } from "../lib/storage";
+import { buildJobPortalLinks, downloadTextFile } from "../lib/storage";
 import type { JobApplication, JobStatus } from "../types/jarvis";
 
 interface JobsViewProps {
@@ -52,6 +56,18 @@ export function JobsView({
   const [jobUrl, setJobUrl] = useState("");
   const [statusFilter, setStatusFilter] = useState<JobStatus | "All">("All");
 
+  // Cursor/Mouse auto-apply script helper state
+  const [showApplyHelper, setShowApplyHelper] = useState(false);
+  const [candidateName, setCandidateName] = useState("Sudharsan");
+  const [candidateEmail, setCandidateEmail] = useState("");
+  const [candidatePhone, setCandidatePhone] = useState("");
+  const [candidateSkills, setCandidateSkills] = useState("Python, Power BI, SQL");
+  const [resumePath, setResumePath] = useState("C:\\Users\\Sudharsan\\Documents\\Resume.pdf");
+  const [applyScript, setApplyScript] = useState<{ filename: string; script: string } | null>(null);
+  const [buildingScript, setBuildingScript] = useState(false);
+  const [scriptError, setScriptError] = useState<string | null>(null);
+  const [copiedScript, setCopiedScript] = useState(false);
+
   const portals = useMemo(
     () => buildJobPortalLinks(role, location, experience === "any" ? undefined : experience),
     [role, location, experience]
@@ -79,6 +95,49 @@ export function JobsView({
     setJobTitle("");
     setCompany("");
     setJobUrl("");
+  };
+
+  const handleBuildApplyScript = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (buildingScript) return;
+    setBuildingScript(true);
+    setScriptError(null);
+    try {
+      const res = await fetch("/api/jarvis/job-apply-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          role,
+          location,
+          portalUrl: portals[0]?.url,
+          fullName: candidateName,
+          email: candidateEmail,
+          phone: candidatePhone,
+          skills: candidateSkills,
+          resumePath,
+        }),
+      });
+      const data = (await res.json()) as {
+        filename?: string;
+        script?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || `Failed to build script (${res.status})`);
+      }
+      if (data.script) {
+        setApplyScript({
+          filename: data.filename || "jarvis-apply-helper.py",
+          script: data.script,
+        });
+      }
+    } catch (err) {
+      setScriptError(
+        err instanceof Error ? err.message : "Could not generate auto-apply script."
+      );
+    } finally {
+      setBuildingScript(false);
+    }
   };
 
   return (
@@ -167,8 +226,120 @@ export function JobsView({
               <Mic className="w-3.5 h-3.5" />
               <span>Voice summary &amp; live search</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setShowApplyHelper((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#141820] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+            >
+              <MousePointerClick className="w-3.5 h-3.5" />
+              <span>{showApplyHelper ? "Hide cursor auto-apply helper" : "Cursor auto-apply script"}</span>
+            </button>
           </div>
         </section>
+
+        {/* Cursor/Mouse Local Auto-Apply Script Helper */}
+        {showApplyHelper && (
+          <section className="rounded-2xl border border-blue-500/35 bg-white dark:bg-[#141820] p-5 space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                Local cursor &amp; mouse auto-apply assistant (Python)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                Web browsers cannot take control of your Windows mouse cursor on external job portals for security. Generate this safe local <code className="font-mono">pyautogui</code> script to run in VS Code—move your mouse to the top-left corner anytime to stop immediately, and review before clicking Submit.
+              </p>
+            </div>
+
+            <form onSubmit={handleBuildApplyScript} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <input
+                type="text"
+                value={candidateName}
+                onChange={(e) => setCandidateName(e.target.value)}
+                placeholder="Full name"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100"
+              />
+              <input
+                type="email"
+                value={candidateEmail}
+                onChange={(e) => setCandidateEmail(e.target.value)}
+                placeholder="Email address"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100"
+              />
+              <input
+                type="tel"
+                value={candidatePhone}
+                onChange={(e) => setCandidatePhone(e.target.value)}
+                placeholder="Phone number"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] font-mono text-xs text-slate-900 dark:text-slate-100"
+              />
+              <input
+                type="text"
+                value={candidateSkills}
+                onChange={(e) => setCandidateSkills(e.target.value)}
+                placeholder="Key skills (Python, Power BI, SQL...)"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100"
+              />
+              <input
+                type="text"
+                value={resumePath}
+                onChange={(e) => setResumePath(e.target.value)}
+                placeholder="Resume PDF path on Windows"
+                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] font-mono text-xs text-slate-900 dark:text-slate-100"
+              />
+              <button
+                type="submit"
+                disabled={buildingScript}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 transition-colors"
+              >
+                <MousePointerClick className="w-3.5 h-3.5" />
+                <span>{buildingScript ? "Building..." : "Generate Python script"}</span>
+              </button>
+            </form>
+
+            {scriptError && (
+              <p className="text-xs text-red-600 dark:text-red-400">{scriptError}</p>
+            )}
+
+            {applyScript && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadTextFile(
+                        applyScript.filename,
+                        applyScript.script,
+                        "text/x-python;charset=utf-8"
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download {applyScript.filename}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(applyScript.script);
+                        setCopiedScript(true);
+                        setTimeout(() => setCopiedScript(false), 1500);
+                      } catch {
+                        // Ignore clipboard failures
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                  >
+                    {copiedScript ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedScript ? "Copied" : "Copy script"}</span>
+                  </button>
+                </div>
+                <pre className="p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0D11] overflow-x-auto text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 max-h-64">
+                  <code>{applyScript.script}</code>
+                </pre>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Track application form */}
         <section className="space-y-4">

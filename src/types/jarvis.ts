@@ -1,8 +1,19 @@
 export type ViewId =
   | "voice"
+  | "professor"
+  | "research"
+  | "news"
+  | "cooking"
+  | "finance"
+  | "bookings"
+  | "video"
+  | "buddy"
+  | "translator"
   | "camera"
+  | "land"
   | "health"
   | "jobs"
+  | "windows"
   | "code"
   | "contacts"
   | "tasks"
@@ -10,10 +21,29 @@ export type ViewId =
   | "timers"
   | "settings";
 
+export type AIProvider = "gemini" | "ollama";
+export type ProfessorTrack = "Python" | "Power BI" | "SQL" | "Custom";
+export type ProfessorLevel = "Beginner" | "Intermediate" | "Advanced";
+
+export type SupportedLang = "en" | "ta" | "ml" | "kn" | "hi";
+
+export interface LangOption {
+  code: SupportedLang;
+  label: string;
+  nativeLabel: string;
+  bcp47: string;
+}
+
+export const SUPPORTED_LANGUAGES: LangOption[] = [
+  { code: "en", label: "English", nativeLabel: "English", bcp47: "en-IN" },
+  { code: "ta", label: "Tamil", nativeLabel: "தமிழ்", bcp47: "ta-IN" },
+  { code: "ml", label: "Malayalam", nativeLabel: "മലയാളം", bcp47: "ml-IN" },
+  { code: "kn", label: "Kannada", nativeLabel: "ಕನ್ನಡ", bcp47: "kn-IN" },
+  { code: "hi", label: "Hindi", nativeLabel: "हिन्दी", bcp47: "hi-IN" },
+];
+
 export type Priority = "low" | "medium" | "high";
-
 export type ThinkingLevel = "low" | "medium" | "high";
-
 export type ThemeMode = "dark" | "light";
 
 export interface TaskItem {
@@ -79,13 +109,6 @@ export interface JobApplication {
   updatedAt: number;
 }
 
-export interface ToolExecutionLog {
-  id: string;
-  name: string;
-  args: Record<string, unknown>;
-  result: Record<string, unknown>;
-}
-
 export interface WebSource {
   url: string;
   title?: string;
@@ -96,6 +119,89 @@ export interface YouTubeSuggestion {
   query: string;
   url: string;
   reason?: string;
+}
+
+export interface LandKnowledgeEntry {
+  id: string;
+  topic: string;
+  summary: string;
+  steps: string[];
+  documentsRequired: string[];
+  officialPortalUrl: string;
+  officialPortalLabel: string;
+  videos: YouTubeSuggestion[];
+  sources: WebSource[];
+  studiedAt: number;
+}
+
+export interface WindowsActionPlan {
+  appName: string;
+  goal: string;
+  steps: string[];
+  launchUrl?: string;
+  launchLabel?: string;
+  scriptLanguage: "powershell" | "python";
+  scriptCode: string;
+  summary: string;
+}
+
+export interface TranslationRecord {
+  id: string;
+  fromLang: SupportedLang;
+  toLang: SupportedLang;
+  sourceText: string;
+  translatedText: string;
+  pronunciation?: string;
+  createdAt: number;
+}
+
+export interface CodeLineExplanation {
+  line: string;
+  explanation: string;
+}
+
+export interface CodeBuildResult {
+  title: string;
+  language: string;
+  summary: string;
+  code: string;
+  lineByLine: CodeLineExplanation[];
+  references: WebSource[];
+}
+
+export interface ProfessorLesson {
+  id: string;
+  track: string;
+  level: ProfessorLevel;
+  title: string;
+  summary: string;
+  explanation: string;
+  codeExample: string;
+  codeLanguage: string;
+  steps: string[];
+  practiceTask: string;
+  quizQuestion: string;
+  quizOptions: string[];
+  quizAnswerIndex: number;
+  quizExplanation: string;
+  videos: YouTubeSuggestion[];
+  sources: WebSource[];
+  completed: boolean;
+  createdAt: number;
+}
+
+export interface PackageUpdateResult {
+  id: string;
+  topic: string;
+  summary: string;
+  knowledgeNote: string;
+  targetFilePath: string;
+  installCommand: string;
+  codePatch: string;
+  skillName: string;
+  triggerPhrase: string;
+  sources: WebSource[];
+  createdAt: number;
 }
 
 export interface VisionScanResult {
@@ -110,6 +216,111 @@ export interface VisionScanResult {
 export interface JobPortalLink {
   portal: string;
   url: string;
+}
+
+export interface CookingRecipe {
+  id: string;
+  title: string;
+  cuisine: string;
+  prepTime: string;
+  cookTime: string;
+  servings: string;
+  difficulty: string;
+  summary: string;
+  ingredients: string[];
+  steps: string[];
+  chefTips: string[];
+  nutritionNote: string;
+  videos: YouTubeSuggestion[];
+  createdAt: number;
+}
+
+export interface LiveGoldSnapshot {
+  xauUsdPerOz: number;
+  xagUsdPerOz: number;
+  usdToInr: number;
+  gold24kPerGramInr: number;
+  gold22kPerGramInr: number;
+  gold18kPerGramInr: number;
+  gold24kPer10gInr: number;
+  gold22kPerSovereign8gInr: number;
+  silverPerGramInr: number;
+  silverPerKgInr: number;
+  goldUpdatedAt: string;
+  forexUpdatedAt: string;
+  fetchedAt: number;
+  sources: string[];
+  note: string;
+}
+
+export type BookingCategory = "ride" | "movie" | "travel" | "food" | "other";
+export type BookingStatus = "Planned" | "Booked" | "Completed" | "Cancelled";
+
+export interface BookingLink {
+  label: string;
+  url: string;
+}
+
+export interface BookingItem {
+  id: string;
+  category: BookingCategory;
+  title: string;
+  provider: string;
+  fromLocation?: string;
+  toLocation?: string;
+  dateTimeLabel?: string;
+  guestsOrSeats?: string;
+  notes?: string;
+  status: BookingStatus;
+  links: BookingLink[];
+  createdAt: number;
+}
+
+export interface VideoSummaryTranslation {
+  summary: string;
+  keyTakeaways: string[];
+  timelineHighlights: string[];
+}
+
+export interface VideoSummaryResult {
+  id: string;
+  title: string;
+  sourceLabel: string;
+  sourceType: "upload" | "url";
+  sourceUrl?: string;
+  summaries: Record<SupportedLang, VideoSummaryTranslation>;
+  sources: WebSource[];
+  createdAt: number;
+}
+
+export interface ResearchReport {
+  id: string;
+  title: string;
+  objective: string;
+  officialTnreginetOnly: boolean;
+  executiveSummary: string;
+  keyFindings: string[];
+  detailedAnalysis: string;
+  sourceComparison: string;
+  risks: string[];
+  conclusion: string;
+  sources: WebSource[];
+  createdAt: number;
+}
+
+export interface NewsHeadline {
+  title: string;
+  summary: string;
+  sourceLabel?: string;
+  sourceUrl?: string;
+}
+
+export interface NewsBriefing {
+  category: string;
+  overview: string;
+  headlines: NewsHeadline[];
+  sources: WebSource[];
+  fetchedAt: number;
 }
 
 export type AgentCardPayload =
@@ -143,6 +354,43 @@ export type AgentCardPayload =
       sources: WebSource[];
     }
   | {
+      kind: "land";
+      entry: LandKnowledgeEntry;
+    }
+  | {
+      kind: "windows";
+      plan: WindowsActionPlan;
+    }
+  | {
+      kind: "professor";
+      lesson: ProfessorLesson;
+    }
+    | {
+      kind: "package";
+      update: PackageUpdateResult;
+    }
+  | {
+      kind: "cooking";
+      recipe: CookingRecipe;
+    }
+  | {
+      kind: "finance";
+      snapshot: LiveGoldSnapshot;
+      summary: string;
+    }
+  | {
+      kind: "booking";
+      booking: BookingItem;
+    }
+  | {
+      kind: "video";
+      result: VideoSummaryResult;
+    }
+  | {
+      kind: "news";
+      briefing: NewsBriefing;
+    }
+  | {
       kind: "jobs";
       role: string;
       location: string;
@@ -161,6 +409,9 @@ export type AgentCardPayload =
       relationship?: string;
       matchedFromContacts: boolean;
       telUrl: string;
+      smsUrl?: string;
+      whatsappUrl?: string;
+      briefingText?: string;
     }
   | {
       kind: "mail";
@@ -199,6 +450,8 @@ export interface QuickCommand {
 export interface JarvisPreferences {
   assistantName: string;
   userName: string;
+  language: SupportedLang;
+  greetOnOpen: boolean;
   customInstructions: string;
   theme: ThemeMode;
   thinkingLevel: ThinkingLevel;
@@ -208,6 +461,10 @@ export interface JarvisPreferences {
   speechRate: number;
   speechPitch: number;
   defaultMarketplace: "amazon.in" | "amazon.com";
+  iosPhoneNumber: string;
+  aiProvider: AIProvider;
+  ollamaUrl: string;
+  ollamaModel: string;
 }
 
 export interface JarvisSnapshot {
@@ -216,8 +473,16 @@ export interface JarvisSnapshot {
   tasks: TaskItem[];
   notes: NoteItem[];
   contacts: ContactItem[];
+  landKnowledge: LandKnowledgeEntry[];
+  customSkills: CustomSkill[];
+  jobApplications: JobApplication[];
+  professorLessons?: ProfessorLesson[];
+  packageUpdates?: PackageUpdateResult[];
+  recipes?: CookingRecipe[];
+  bookings?: BookingItem[];
+  videoSummaries?: VideoSummaryResult[];
+  researchReports?: ResearchReport[];
   preferences: JarvisPreferences;
-  quickCommands: QuickCommand[];
 }
 
 export type VoicePhase = "idle" | "listening" | "thinking" | "speaking";

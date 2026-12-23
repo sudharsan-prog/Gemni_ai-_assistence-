@@ -6,14 +6,15 @@ import {
   Upload,
   Volume2,
 } from "lucide-react";
-import type { VisionScanResult } from "../types/jarvis";
+import type { SupportedLang, VisionScanResult } from "../types/jarvis";
 
 interface CameraViewProps {
+  language?: SupportedLang;
   onSpeakSummary: (text: string) => void;
   onScanComplete: (result: VisionScanResult) => void;
 }
 
-export function CameraView({ onSpeakSummary, onScanComplete }: CameraViewProps) {
+export function CameraView({ language = "en", onSpeakSummary, onScanComplete }: CameraViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -86,6 +87,7 @@ export function CameraView({ onSpeakSummary, onScanComplete }: CameraViewProps) 
           body: JSON.stringify({
             imageBase64: dataUrl,
             mimeType,
+            language,
           }),
         });
         const data = (await res.json()) as {
@@ -117,7 +119,7 @@ export function CameraView({ onSpeakSummary, onScanComplete }: CameraViewProps) 
         setIsScanning(false);
       }
     },
-    [onScanComplete, onSpeakSummary]
+    [language, onScanComplete, onSpeakSummary]
   );
 
   const handleCaptureFrame = () => {
