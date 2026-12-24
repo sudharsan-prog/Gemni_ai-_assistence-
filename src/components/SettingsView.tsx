@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, RotateCcw, Upload, Volume2 } from "lucide-react";
 import {
-  getSortedFemaleFirstVoices,
+  getFemaleOnlyVoices,
+  INDIAN_NEURAL_VOICE_URI,
+  isIndianFemaleVoice,
   isLikelyFemaleVoice,
   isSpeechSynthesisSupported,
   speakText,
+  unlockVoicePlayback,
 } from "../lib/voice";
 import { SUPPORTED_LANGUAGES } from "../types/jarvis";
-import type { AIProvider, JarvisPreferences, SupportedLang, ThinkingLevel } from "../types/jarvis";
+import type {
+  AIProvider,
+  GeminiTextModel,
+  JarvisPreferences,
+  SupportedLang,
+  ThinkingLevel,
+} from "../types/jarvis";
 
 interface SettingsViewProps {
   preferences: JarvisPreferences;
@@ -83,7 +92,7 @@ export function SettingsView({
   useEffect(() => {
     if (!isSpeechSynthesisSupported()) return;
     const loadVoices = () => {
-      setVoices(getSortedFemaleFirstVoices(window.speechSynthesis.getVoices()));
+      setVoices(getFemaleOnlyVoices(window.speechSynthesis.getVoices()));
     };
     loadVoices();
     window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
@@ -101,6 +110,7 @@ export function SettingsView({
   };
 
   const handleTestVoice = () => {
+    unlockVoicePlayback();
     const name = preferences.userName.trim() || "Sudharsan";
     const sample =
       preferences.language === "ta"
@@ -344,6 +354,29 @@ export function SettingsView({
             ))}
           </div>
 
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              Gemini model (also selectable in the top header bar)
+            </span>
+            <select
+              value={preferences.geminiModel || "gemini-3.5-flash-lite"}
+              onChange={(e) =>
+                onUpdatePreferences({ geminiModel: e.target.value as GeminiTextModel })
+              }
+              className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+            >
+              <option value="gemini-3.5-flash-lite">
+                Gemini 3.5 Flash-Lite — Fastest everyday voice &amp; tools
+              </option>
+              <option value="gemini-helium">
+                Gemini Helium — Deeper coding, vision &amp; full-screen analysis
+              </option>
+              <option value="gemini-4-hydrogen">
+                Gemini 4 Hydrogen — Highest capability &amp; full-screen reasoning
+              </option>
+            </select>
+          </label>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1.5">
               <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -435,7 +468,7 @@ export function SettingsView({
         {/* Female Voice settings */}
         <section className="space-y-4 pt-4 border-t border-sky-200/80 dark:border-sky-400/20">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-            Female voice playback
+            Indian girl voice playback
           </h2>
 
           <div className="flex items-center justify-between gap-4">
@@ -471,7 +504,7 @@ export function SettingsView({
           <div className="space-y-4">
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                Voice (female voices prioritized automatically)
+                Voice (Indian girl voices only — all male voices excluded)
               </span>
               <select
                 value={preferences.voiceURI}
@@ -480,10 +513,18 @@ export function SettingsView({
                 }
                 className="w-full px-3 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               >
-                <option value="">Auto-select best female voice</option>
+                <option value="">Auto-select best Indian girl voice (Recommended)</option>
+                <option value={INDIAN_NEURAL_VOICE_URI}>
+                  Indian Girl Neural Voice (Gemini Kore — Natural Female)
+                </option>
                 {voices.map((v) => (
                   <option key={v.voiceURI} value={v.voiceURI}>
-                    {v.name} ({v.lang}){isLikelyFemaleVoice(v) ? " — Female" : ""}
+                    {v.name} ({v.lang})
+                    {isIndianFemaleVoice(v)
+                      ? " — Indian Girl"
+                      : isLikelyFemaleVoice(v)
+                      ? " — Female"
+                      : ""}
                   </option>
                 ))}
               </select>

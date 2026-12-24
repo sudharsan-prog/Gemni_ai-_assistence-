@@ -73,6 +73,7 @@ export function AgentActionCard({
 }: AgentActionCardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [confirmedScript, setConfirmedScript] = useState(false);
 
   const handleLoadMailFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -158,6 +159,100 @@ export function AgentActionCard({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
             >
               <span>Open camera</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Full Screen Vision End-to-End Card */}
+      {card.kind === "screen" && (
+        <div className="space-y-3.5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+                <Monitor className="w-4.5 h-4.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Full Screen Vision · Active workspace
+                </div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white truncate">
+                  {card.result.activeApp}
+                </h2>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              aria-label="Close card"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-4">
+            {card.result.imagePreview && (
+              <img
+                src={card.result.imagePreview}
+                alt={card.result.activeApp}
+                className="w-full sm:w-40 h-28 object-cover rounded-xl border border-sky-200/80 dark:border-sky-400/20 shrink-0"
+              />
+            )}
+            <div className="space-y-2 min-w-0">
+              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                {card.result.summary}
+              </p>
+              {card.result.openedWindowsAndTabs.length > 0 && (
+                <div className="text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-medium text-slate-800 dark:text-slate-100">
+                    Opened windows &amp; tabs:{" "}
+                  </span>
+                  {card.result.openedWindowsAndTabs.slice(0, 5).join(" · ")}
+                </div>
+              )}
+              {card.result.runningActivities.length > 0 && (
+                <div className="text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-medium text-slate-800 dark:text-slate-100">
+                    Running:{" "}
+                  </span>
+                  {card.result.runningActivities.slice(0, 4).join(" · ")}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {card.result.detectedIssuesOrErrors.length > 0 && (
+            <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/[0.07] text-xs text-amber-700 dark:text-amber-300">
+              <span className="font-medium">Visible issues: </span>
+              {card.result.detectedIssuesOrErrors.join(" · ")}
+            </div>
+          )}
+
+          {card.result.actionableNextSteps.length > 0 && (
+            <ol className="pt-2.5 border-t border-slate-200/80 dark:border-white/[0.07] space-y-1 list-decimal pl-4 text-xs text-slate-600 dark:text-slate-300">
+              {card.result.actionableNextSteps.slice(0, 3).map((step, i) => (
+                <li key={i}>{step}</li>
+              ))}
+            </ol>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => onSpeakText(card.result.summary)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 transition-colors"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>Speak summary</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("camera")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
+            >
+              <span>Open Full Screen Analyzer</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -393,8 +488,18 @@ export function AgentActionCard({
             )}
             {card.plan.scriptCode && (
               <>
+                <label className="w-full flex items-center gap-2 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/70 dark:bg-[#041026]/65 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmedScript}
+                    onChange={(e) => setConfirmedScript(e.target.checked)}
+                    className="rounded border-sky-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>I have reviewed these steps and want to download this local script.</span>
+                </label>
                 <button
                   type="button"
+                  disabled={!confirmedScript}
                   onClick={() => {
                     const ext = card.plan.scriptLanguage === "python" ? "py" : "ps1";
                     downloadTextFile(
@@ -403,7 +508,7 @@ export function AgentActionCard({
                       "text/plain;charset=utf-8"
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-40 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>

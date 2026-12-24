@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   Check,
@@ -9,7 +9,13 @@ import {
   Trash2,
   Volume2,
 } from "lucide-react";
-import { createVoiceRecognizer, isSpeechRecognitionSupported } from "../lib/voice";
+import {
+  createAudioFallbackRecorder,
+  createVoiceRecognizer,
+  isMediaRecorderSupported,
+  isSpeechRecognitionSupported,
+} from "../lib/voice";
+import type { VoiceRecognizerHandle } from "../lib/voice";
 import { SUPPORTED_LANGUAGES } from "../types/jarvis";
 import type { SupportedLang, TranslationRecord } from "../types/jarvis";
 
@@ -75,8 +81,14 @@ export function TranslatorView({
   const [copied, setCopied] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
 
-  const recognizerRef = useRef<{ start: () => void; stop: () => void } | null>(null);
-  const speechSupported = isSpeechRecognitionSupported();
+  const recognizerRef = useRef<VoiceRecognizerHandle | null>(null);
+  const speechSupported = isSpeechRecognitionSupported() || isMediaRecorderSupported();
+
+  useEffect(() => {
+    return () => {
+      recognizerRef.current?.abort();
+    };
+  }, []);
 
   const runTranslate = async (
     textToTranslate: string,
@@ -147,32 +159,82 @@ export function TranslatorView({
   const handleMicToggle = () => {
     if (isListening) {
       recognizerRef.current?.stop();
-      setIsListening(false);
       return;
     }
 
     setError(null);
     let captured = "";
+    let submitted = false;
+    let shouldFallback = false;
+
+    const translateOnce = (text: string) => {
+      const clean = text.trim();
+      if (!clean || submitted) return;
+      submitted = true;
+      void runTranslate(clean, fromLang, toLang);
+    };
+
+    const startFallback = () => {
+      const fallback = createAudioFallbackRecorder({
+        lang: fromLang,
+        onTranscript: (text) => {
+          setSourceText(text);
+          translateOnce(text);
+        },
+        onError: (msg) => setError(msg),
+        onEnd: () => {
+          recognizerRef.current = null;
+          setIsListening(false);
+        },
+      });
+      if (!fallback) {
+        setError("Voice input is not supported in this browser.");
+        setIsListening(false);
+        return;
+      }
+      recognizerRef.current = fallback;
+      setError(null);
+      setIsListening(true);
+      fallback.start();
+    };
+
     const rec = createVoiceRecognizer({
       lang: fromLang,
+      silenceMs: 1600,
       onTranscript: (text) => {
         captured = text;
         setSourceText(text);
       },
-      onError: (msg) => {
+      onError: (msg, code) => {
+        if (
+          (code === "language-not-supported" || code === "network") &&
+          isMediaRecorderSupported()
+        ) {
+          shouldFallback = true;
+          return;
+        }
         setError(msg);
-        setIsListening(false);
+        if (code !== "no-speech") {
+          setIsListening(false);
+        }
       },
-      onEnd: () => {
+      onEnd: (finalText) => {
+        recognizerRef.current = null;
+        if (shouldFallback && !finalText) {
+          shouldFallback = false;
+          startFallback();
+          return;
+        }
         setIsListening(false);
-        if (captured.trim()) {
-          void runTranslate(captured.trim(), fromLang, toLang);
+        const result = (finalText || captured).trim();
+        if (result) {
+          translateOnce(result);
         }
       },
     });
 
     if (!rec) {
-      setError("Voice input is not supported in this browser.");
+      startFallback();
       return;
     }
 
@@ -181,8 +243,8 @@ export function TranslatorView({
       setIsListening(true);
       rec.start();
     } catch {
-      setIsListening(false);
-      setError("Could not start microphone.");
+      recognizerRef.current = null;
+      startFallback();
     }
   };
 

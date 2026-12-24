@@ -9,10 +9,13 @@ import {
   Package,
   Play,
   Plus,
+  ShieldCheck,
   Trash2,
   Volume2,
 } from "lucide-react";
+import { redactSensitiveText, scanSnippetForSafety } from "../lib/privacy";
 import { downloadTextFile } from "../lib/storage";
+import { tryRunLocalUltronUtility } from "../lib/ultronTools";
 import type {
   CodeBuildResult,
   CustomSkill,
@@ -33,6 +36,10 @@ interface DraftSkill {
 interface CodeStudioViewProps {
   skills: CustomSkill[];
   packageUpdates: PackageUpdateResult[];
+  installedPackages?: {
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+  };
   language: SupportedLang;
   onApplySkill: (skill: Omit<CustomSkill, "id" | "version" | "updatedAt" | "enabled">) => void;
   onToggleSkill: (id: string) => void;
@@ -48,6 +55,7 @@ const CODE_LANGUAGES = ["TypeScript", "JavaScript", "Python", "React (TSX)", "Po
 export function CodeStudioView({
   skills,
   packageUpdates,
+  installedPackages,
   language,
   onApplySkill,
   onToggleSkill,
@@ -57,7 +65,7 @@ export function CodeStudioView({
   onDeletePackageUpdate,
   onSpeakSummary,
 }: CodeStudioViewProps) {
-  const [activeTab, setActiveTab] = useState<"builder" | "package" | "skills">("builder");
+  const [activeTab, setActiveTab] = useState<"builder" | "package" | "skills" | "safety">("builder");
 
   // Package / Knowledge self-update state
   const [pkgTopic, setPkgTopic] = useState("");
@@ -81,6 +89,14 @@ export function CodeStudioView({
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftSkill | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
+
+  // Offline Safety Scanner & OpenUltron Zero-Quota Utilities state
+  const [scanInput, setScanInput] = useState("");
+  const [scanReport, setScanReport] = useState<ReturnType<typeof scanSnippetForSafety> | null>(null);
+  const [redactedOutput, setRedactedOutput] = useState<string | null>(null);
+  const [copiedSafeText, setCopiedSafeText] = useState(false);
+  const [utilityInput, setUtilityInput] = useState("convert 5 cent to sqft");
+  const [utilityOutput, setUtilityOutput] = useState<{ title: string; spokenSummary: string; highlights: string[] } | null>(null);
 
   const handleBuildCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -277,6 +293,18 @@ export function CodeStudioView({
             <Code2 className="w-3.5 h-3.5" />
             <span>Self-Update Skills ({skills.length})</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("safety")}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              activeTab === "safety"
+                ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Safety &amp; Offline Tools</span>
+          </button>
         </div>
 
         {/* TAB: Update Your Package & VS Code Patch Generator */}
@@ -387,6 +415,28 @@ export function CodeStudioView({
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+            {installedPackages && Object.keys(installedPackages.dependencies).length > 0 && (
+              <section className="space-y-2.5">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Installed runtime packages (package.json)
+                </h2>
+                <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {Object.entries(installedPackages.dependencies).map(([pkgName, pkgVersion]) => (
+                    <div
+                      key={pkgName}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-sky-200/70 dark:border-sky-400/15 bg-slate-50/70 dark:bg-white/[0.03]"
+                    >
+                      <span className="font-mono text-xs text-slate-800 dark:text-sky-100 truncate">
+                        {pkgName}
+                      </span>
+                      <span className="font-mono text-[11px] text-sky-600 dark:text-sky-400 shrink-0">
+                        {pkgVersion}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -740,6 +790,170 @@ export function CodeStudioView({
                   ))
                 )}
               </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 4: OpenUltron-Inspired Safety Scanner & Zero-Quota Offline Tools */}
+        {activeTab === "safety" && (
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Offline Code, Script &amp; Link Safety Scanner
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                  Paste any GitHub snippet, PowerShell/Python command, `.env` draft, or link to scan 100% locally before running or sharing. Automatically detects accidental API keys, risky shell pipes, and unsafe URLs with zero AI quota.
+                </p>
+              </div>
+              <textarea
+                value={scanInput}
+                onChange={(e) => setScanInput(e.target.value)}
+                rows={5}
+                placeholder="Paste code, script, URL, or prompt text to scan locally..."
+                className="w-full rounded-xl border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] px-3.5 py-2.5 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 resize-y"
+              />
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={!scanInput.trim()}
+                  onClick={() => {
+                    const report = scanSnippetForSafety(scanInput);
+                    const mask = redactSensitiveText(scanInput);
+                    setScanReport(report);
+                    setRedactedOutput(mask.count > 0 ? mask.sanitized : null);
+                    onSpeakSummary(report.summary);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-40 transition-colors"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Scan locally</span>
+                </button>
+                {redactedOutput && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(redactedOutput);
+                        setCopiedSafeText(true);
+                        setTimeout(() => setCopiedSafeText(false), 1500);
+                      } catch {
+                        // Ignore clipboard failures
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                  >
+                    {copiedSafeText ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedSafeText ? "Copied masked text" : "Copy secret-free text"}</span>
+                  </button>
+                )}
+              </div>
+
+              {scanReport && (
+                <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                      Risk level: {scanReport.riskLevel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onSpeakSummary(scanReport.summary)}
+                      className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Speak result</span>
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">{scanReport.summary}</p>
+                  {scanReport.findings.length > 0 && (
+                    <ul className="space-y-1.5 pt-1 text-xs text-slate-700 dark:text-slate-200">
+                      {scanReport.findings.map((f, idx) => (
+                        <li key={idx} className="rounded-lg border border-sky-200/70 dark:border-sky-400/15 px-3 py-2">
+                          <span className="font-semibold">[{f.severity.toUpperCase()}] {f.label}:</span>{" "}
+                          <span className="text-slate-600 dark:text-slate-300">{f.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Zero-Quota Offline Utilities (Also works by voice)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Run unit &amp; Tamil Nadu land conversions (cent, ground, acre, sq ft), SHA-256 hashes, Base64 encode/decode, JSON checks, and word counts locally.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "convert 5 cent to sqft",
+                  "convert 10 km to miles",
+                  "convert 5 lakh to thousand",
+                  "sha256 hello jarvis",
+                  "base64 encode Sudharsan",
+                ].map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    onClick={async () => {
+                      setUtilityInput(sample);
+                      const res = await tryRunLocalUltronUtility(sample);
+                      if (res) {
+                        setUtilityOutput(res);
+                        onSpeakSummary(res.spokenSummary);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-md text-[11px] font-mono border border-sky-200/80 dark:border-sky-400/20 text-slate-700 dark:text-slate-200 hover:border-blue-400"
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={utilityInput}
+                  onChange={(e) => setUtilityInput(e.target.value)}
+                  placeholder="Try: convert 3 ground to sqft | sha256 my text | format json {&quot;a&quot;:1}"
+                  className="flex-1 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-slate-50 dark:bg-white/[0.03] text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await tryRunLocalUltronUtility(utilityInput);
+                    if (res) {
+                      setUtilityOutput(res);
+                      onSpeakSummary(res.spokenSummary);
+                    } else {
+                      setUtilityOutput({
+                        title: "Try a utility format",
+                        spokenSummary: "Use convert, sha256, base64 encode, format json, or word count.",
+                        highlights: [
+                          "convert 5 cent to sqft | convert 25 kg to pounds | convert 37 c to f",
+                          "sha256 hello | base64 encode hello | word count some text | format json {\"ok\":true}",
+                        ],
+                      });
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0"
+                >
+                  Run offline
+                </button>
+              </div>
+              {utilityOutput && (
+                <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 p-4 space-y-1.5">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white">{utilityOutput.title}</div>
+                  {utilityOutput.highlights.map((line, i) => (
+                    <div key={i} className="text-xs font-mono text-slate-700 dark:text-slate-200 break-all">
+                      {line}
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         )}

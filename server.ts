@@ -35,6 +35,41 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+// Audio transcription and TTS require v1beta (SDK 3.0+ defaults to v1).
+let cachedAudioAi: GoogleGenAI | null = null;
+let cachedAudioAiKey = "";
+
+function getAudioGeminiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
+    const err = new Error(
+      "GEMINI_API_KEY is not configured. Open Settings > Secrets to set your API key."
+    );
+    (err as Error & { status?: number }).status = 500;
+    throw err;
+  }
+  if (!cachedAudioAi || cachedAudioAiKey !== apiKey) {
+    cachedAudioAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: "v1beta",
+      httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+    });
+    cachedAudioAiKey = apiKey;
+  }
+  return cachedAudioAi;
+}
+
+const LANG_BCP47: Record<string, string> = {
+  en: "en-IN",
+  ta: "ta-IN",
+  ml: "ml-IN",
+  kn: "kn-IN",
+  hi: "hi-IN",
+};
+
+const ttsCache = new Map<string, string>();
+const TTS_CACHE_MAX = 40;
+
 function extractSources(steps: unknown[]): Array<{ url: string; title?: string }> {
   const map = new Map<string, { url: string; title?: string }>();
   for (const rawStep of steps) {
@@ -58,6 +93,37 @@ function extractSources(steps: unknown[]): Array<{ url: string; title?: string }
     }
   }
   return Array.from(map.values());
+}
+
+function redactServerSecrets(text: string): string {
+  return text
+    .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]")
+    .replace(/\bAIza[0-9A-Za-z_-]{30,45}\b/g, "[REDACTED_GOOGLE_KEY]")
+    .replace(/\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{20,}\b/g, "[REDACTED_API_KEY]")
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "[REDACTED_GITHUB_TOKEN]")
+    .replace(/\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED_CLOUD_TOKEN]")
+    .replace(/\bBearer\s+[A-Za-z0-9._-]{16,}\b/gi, "Bearer [REDACTED_TOKEN]")
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]");
+}
+
+function sanitizeInputPayload(raw: unknown): unknown {
+  if (typeof raw === "string") return redactServerSecrets(raw);
+  if (!Array.isArray(raw)) return raw;
+  return raw.map((item) => {
+    if (!item || typeof item !== "object") return item;
+    const step = item as { type?: string; content?: Array<{ type?: string; text?: string }> };
+    if (step.type === "user_input" && Array.isArray(step.content)) {
+      return {
+        ...step,
+        content: step.content.map((part) =>
+          part && part.type === "text" && typeof part.text === "string"
+            ? { ...part, text: redactServerSecrets(part.text) }
+            : part
+        ),
+      };
+    }
+    return item;
+  });
 }
 
 const JARVIS_AGENT_TOOLS = [
@@ -141,6 +207,18 @@ const JARVIS_AGENT_TOOLS = [
       type: "object",
       properties: {
         prompt: { type: "string" },
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    name: "analyze_full_screen",
+    description:
+      "Open the Full-Screen End-to-End Analyzer so Jarvis can see the user's entire screen, opened apps, browser tabs, running processes, and errors.",
+    parameters: {
+      type: "object",
+      properties: {
+        question: { type: "string" },
       },
     },
   },
@@ -501,6 +579,34 @@ function sanitizeThinkingLevel(level: unknown): "low" | "medium" | "high" {
   return "low";
 }
 
+const VALID_GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-helium",
+  "gemini-4-hydrogen",
+] as const;
+type ValidGeminiModel = (typeof VALID_GEMINI_MODELS)[number];
+
+function sanitizeGeminiModel(model: unknown): ValidGeminiModel {
+  if (
+    model === "gemini-3.5-flash-lite" ||
+    model === "gemini-helium" ||
+    model === "gemini-4-hydrogen"
+  ) {
+    return model;
+  }
+  return "gemini-3.5-flash-lite";
+}
+
+function buildModelFallbackChain(preferred?: unknown): ValidGeminiModel[] {
+  const first = sanitizeGeminiModel(preferred);
+  const defaults: ValidGeminiModel[] = [
+    "gemini-3.5-flash-lite",
+    "gemini-helium",
+    "gemini-4-hydrogen",
+  ];
+  return [first, ...defaults.filter((m) => m !== first)];
+}
+
 function formatApiError(err: unknown): { status: number; message: string } {
   const anyErr = err as {
     status?: number;
@@ -530,7 +636,19 @@ function formatApiError(err: unknown): { status: number; message: string } {
     return {
       status: 429,
       message:
-        "Rate limit or quota reached for your current API key. Try again shortly or check Settings > Secrets.",
+        "Rate limit or quota reached for your current API key. Wait a moment for the quota reset, update GEMINI_API_KEY in Settings > Secrets, or switch to Local Ollama in Settings.",
+    };
+  }
+
+  if (
+    rawMessage.includes("timed out") ||
+    rawMessage.includes("DEADLINE_EXCEEDED") ||
+    statusCode === 504
+  ) {
+    return {
+      status: 504,
+      message:
+        "The AI model took too long to respond even after trying faster backup models. Please try again in a moment.",
     };
   }
 
@@ -540,9 +658,119 @@ function formatApiError(err: unknown): { status: number; message: string } {
   };
 }
 
+function isRateLimitError(err: unknown): boolean {
+  const anyErr = err as { status?: number; code?: number; message?: string; error?: { message?: string } };
+  const status = Number(anyErr?.status || anyErr?.code || 0);
+  const msg = String(anyErr?.message || anyErr?.error?.message || "");
+  return status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED");
+}
+
+function isRetryableUpstreamError(err: unknown): boolean {
+  if (isRateLimitError(err)) return true;
+  const anyErr = err as { status?: number; code?: number; message?: string; error?: { message?: string } };
+  const status = Number(anyErr?.status || anyErr?.code || 0);
+  const msg = String(anyErr?.message || anyErr?.error?.message || "").toLowerCase();
+  return (
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    msg.includes("timed out") ||
+    msg.includes("timeout") ||
+    msg.includes("deadline_exceeded") ||
+    msg.includes("unavailable") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout") ||
+    msg.includes("fetch failed")
+  );
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  message = "Upstream model timed out."
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+const TEXT_FALLBACK_MODELS = [
+  "gemini-helium",
+  "gemini-3.5-flash-lite",
+  "gemini-4-hydrogen",
+] as const;
+
+async function createInteractionWithFallback(
+  ai: GoogleGenAI,
+  params: Record<string, unknown>,
+  options?: {
+    models?: readonly string[];
+    timeoutMs?: number;
+  }
+) {
+  const models = options?.models || TEXT_FALLBACK_MODELS;
+  const baseTimeoutMs = options?.timeoutMs ?? 28000;
+  let lastErr: unknown = null;
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const genCfg = params.generation_config as Record<string, unknown> | undefined;
+    const supportsThinking = model === "gemini-helium" || model === "gemini-4-hydrogen";
+    const reqParams = {
+      ...params,
+      model,
+      stream: false as const,
+      ...(genCfg
+        ? (() => {
+            const restCfg = { ...genCfg };
+            if (restCfg.thinking_level === "low" || !supportsThinking) {
+              delete restCfg.thinking_level;
+            }
+            return Object.keys(restCfg).length > 0 ? { generation_config: restCfg } : {};
+          })()
+        : {}),
+    };
+
+    try {
+      const attemptTimeoutMs = i === 0 ? baseTimeoutMs : Math.min(baseTimeoutMs, 20000);
+      return await withTimeout(
+        ai.interactions.create(
+          reqParams as Parameters<typeof ai.interactions.create>[0] & { stream: false }
+        ),
+        attemptTimeoutMs,
+        "Upstream model timed out."
+      );
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryableUpstreamError(err) || i === models.length - 1) {
+        break;
+      }
+      await sleepMs(isRateLimitError(err) ? 550 + i * 350 : 250);
+    }
+  }
+
+  throw lastErr || new Error("Unable to contact Gemini API.");
+}
+
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: "24mb" }));
+
+  // Serve bundled MediaPipe Tasks Vision WASM files locally (no external CDN dependency)
+  const mediapipeWasmDir = path.resolve(__dirname, "node_modules/@mediapipe/tasks-vision/wasm");
+  if (fs.existsSync(mediapipeWasmDir)) {
+    app.use("/mediapipe-wasm", express.static(mediapipeWasmDir));
+  }
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({
@@ -551,6 +779,134 @@ async function createServer() {
         process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY"
       ),
     });
+  });
+
+  function getInstalledPackagesPayload() {
+    let dependencies: Record<string, string> = {};
+    let devDependencies: Record<string, string> = {};
+    try {
+      const pkgPath = path.resolve(__dirname, "package.json");
+      const raw = fs.readFileSync(pkgPath, "utf8");
+      const parsed = JSON.parse(raw) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      dependencies = parsed.dependencies || {};
+      devDependencies = parsed.devDependencies || {};
+    } catch {
+      // Ignore read errors
+    }
+
+    const recentUpdates = [
+      {
+        name: "@mediapipe/tasks-vision",
+        version: dependencies["@mediapipe/tasks-vision"] || "^1.5.0",
+        feature: "Live Finger Air Mouse & 21-landmark hand tracking (local WASM + hand_landmarker.task + Windows jarvis_hand_mouse.py)",
+      },
+      {
+        name: "@google/genai",
+        version: dependencies["@google/genai"] || "^2.4.0",
+        feature: "Fast Flash-Lite priority routing, timeout shield, Indian female voice (Kore) & 5-language AI",
+      },
+      {
+        name: "OpenUltron Security & Offline Utilities",
+        version: "built-in",
+        feature: "Outbound API-key/token redaction shield, offline code/link scanner & zero-quota unit/TN-land/hash/Base64/JSON tools",
+      },
+      {
+        name: "Ollama & Deep Research Suite",
+        version: "built-in",
+        feature: "Header Gemini/Ollama switcher, Deep Research + TNREGINET mode, PDF/CSV Document Vault Q&A & jarvis_local_bridge.py",
+      },
+      {
+        name: "lucide-react / react / vite / tailwindcss",
+        version: `${dependencies["react"] || "^19.0.1"} / ${dependencies["vite"] || "^8.3.0"}`,
+        feature: "React 19 UI, Techno Blue particle console, Camera scanner, Gold/INR & Bookings hub",
+      },
+    ];
+
+    const depSummary = Object.entries(dependencies)
+      .map(([k, v]) => `${k} (${v})`)
+      .join(", ");
+
+    return {
+      dependencies,
+      devDependencies,
+      recentUpdates,
+      summaryText: `Installed packages: ${depSummary}. Recent updates: ${recentUpdates
+        .map((u) => `${u.name} (${u.version})`)
+        .join(", ")}.`,
+    };
+  }
+
+  function selectToolsForTurn(inputText: string, hasToolResultStep: boolean, needsWebSearch: boolean) {
+    if (hasToolResultStep) {
+      return [];
+    }
+    const lower = inputText.toLowerCase();
+    const pickedNames = new Set<string>(["open_view", "show_info_card"]);
+
+    const addIf = (pattern: RegExp, names: string[]) => {
+      if (pattern.test(lower)) {
+        for (const n of names) pickedNames.add(n);
+      }
+    };
+
+    addIf(/\b(task|tasks|todo|remind|pending|complete|finish|delete|remove)\b/i, [
+      "add_task",
+      "complete_task",
+      "delete_task",
+    ]);
+    addIf(/\b(note|notes|memory|remember|save)\b/i, ["save_note"]);
+    addIf(/\b(timer|alarm|countdown|minute|minutes|second|seconds|hour|hours)\b/i, ["set_timer"]);
+    addIf(/\b(calc|calculate|math|sum|plus|minus|multiply|divide|percent)\b|[0-9]\s*[+\-*/%]\s*[0-9]/i, [
+      "calculate",
+    ]);
+    addIf(/\b(dark|light|theme|mode)\b/i, ["set_theme"]);
+    addIf(/\b(call|phone|iphone|dial|ring|briefing)\b/i, ["make_phone_call"]);
+    addIf(/\b(mail|email|inbox|gmail)\b/i, ["read_mail"]);
+    addIf(/\b(weather|climate|temperature|forecast|rain|humidity|wind)\b/i, ["get_weather"]);
+    addIf(/\b(amazon|buy|shirt|shirts|shop|cheap|low[- ]cost|product|order)\b/i, ["search_amazon"]);
+    addIf(/\b(job|jobs|hiring|career|apply|vacancy|opening|internship|linkedin|naukri|indeed)\b/i, [
+      "search_jobs",
+    ]);
+    addIf(/\b(health|doctor|pain|fever|cold|posture|diet|nutrition|sleep|exercise|symptom|medical)\b/i, [
+      "get_health_tips",
+    ]);
+    addIf(/\b(tamil\s?nadu|patta|chitta|ec|encumbrance|fmb|tslr|tnreginet|land|deed|legal|dtcp|cmda|guideline|register|registration)\b/i, [
+      "study_tn_land",
+    ]);
+    addIf(/\b(windows|whatsapp|laptop|desktop|vs\s?code|vscode|spotify|notepad|app|automate|automation)\b/i, [
+      "plan_windows_action",
+    ]);
+    addIf(/\b(camera|scan|identify|object|photo|picture|vision)\b/i, ["identify_camera_object"]);
+    addIf(/\b(screen|full\s*screen|display|monitor|opened|what(?:'s| is)\s+running|windows|tabs)\b/i, [
+      "analyze_full_screen",
+    ]);
+    addIf(/\b(teach|professor|learn|python|power\s?bi|sql|dax|lesson|quiz|course|study)\b/i, [
+      "teach_lesson",
+    ]);
+    addIf(/\b(package|packages|update your package|install|upgrade|patch)\b/i, ["update_package"]);
+    addIf(/\b(cook|cooking|recipe|recipes|ingredient|ingredients|biryani|sambar|dosa|breakfast|lunch|dinner|dish|food)\b/i, [
+      "get_cooking_recipe",
+    ]);
+    addIf(/\b(gold|silver|sovereign|22k|24k|18k|forex|dollar|inr|finance|xau|xag|rate|price)\b/i, [
+      "get_gold_price",
+    ]);
+    addIf(/\b(book|booking|rapido|uber|ola|ride|auto|movie|ticket|bookmyshow|train|bus|irctc|redbus|swiggy|zomato)\b/i, [
+      "prepare_booking",
+    ]);
+    addIf(/\b(video|youtube|summarize video|summary)\b/i, ["summarize_video"]);
+    addIf(/\b(news|headline|headlines|breaking|today's news)\b/i, ["get_today_news"]);
+
+    return JARVIS_AGENT_TOOLS.filter((tool) => {
+      if (tool.type === "google_search") return needsWebSearch;
+      return tool.type === "function" && pickedNames.has(tool.name);
+    });
+  }
+
+  app.get("/api/jarvis/packages", (_req: Request, res: Response) => {
+    res.json(getInstalledPackagesPayload());
   });
 
   // 1. Live camera object recognition
@@ -575,7 +931,7 @@ async function createServer() {
       const cleanBase64 = rawBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, "");
       const ai = getGeminiClient();
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: [
           { type: "image", mime_type: mimeType, data: cleanBase64 },
@@ -624,6 +980,107 @@ async function createServer() {
     }
   });
 
+  // 1b. Full-screen end-to-end multimodal analyzer (opened apps, browser tabs, running activities, issues & next steps)
+  app.post("/api/jarvis/screen-analyze", async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as {
+        imageBase64?: string;
+        mimeType?: string;
+        question?: string;
+        language?: string;
+        geminiModel?: string;
+      };
+      const rawBase64 = typeof body.imageBase64 === "string" ? body.imageBase64.trim() : "";
+      if (!rawBase64) {
+        res.status(400).json({ error: "Missing screen capture image data." });
+        return;
+      }
+      const mimeType =
+        body.mimeType === "image/png" || body.mimeType === "image/webp"
+          ? body.mimeType
+          : "image/jpeg";
+      const targetLang = LANG_NAMES[body.language || "en"] || "English";
+      const cleanBase64 = rawBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, "");
+      const ai = getGeminiClient();
+
+      const preferredModels = buildModelFallbackChain(
+        body.geminiModel && body.geminiModel !== "gemini-3.5-flash-lite"
+          ? body.geminiModel
+          : "gemini-helium"
+      );
+
+      const userPrompt = body.question?.trim()
+        ? `Analyze this full screen capture end-to-end and answer: ${body.question.trim()}. Reply in ${targetLang}.`
+        : `Analyze this entire screen capture end-to-end: identify the active foreground app/site, list every visible opened window, taskbar/dock app, and browser tab, describe all running activities/workflows/builds/media, flag any visible errors or warnings, and suggest practical next steps. Reply in ${targetLang}.`;
+
+      const interaction = await createInteractionWithFallback(
+        ai,
+        {
+          input: [
+            { type: "image", mime_type: mimeType, data: cleanBase64 },
+            { type: "text", text: userPrompt },
+          ],
+          system_instruction: `You are Jarvis, Sudharsan's warm female AI desktop & screen-vision companion. Inspect every corner of the shared screen carefully—window title bars, browser tabs, taskbar/dock icons, code/terminals, notifications, and active content. Return strict JSON matching the schema. Write summary naturally in ${targetLang} (2-4 crisp spoken sentences).`,
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: {
+              type: "object",
+              properties: {
+                activeApp: { type: "string" },
+                summary: { type: "string" },
+                openedWindowsAndTabs: { type: "array", items: { type: "string" } },
+                runningActivities: { type: "array", items: { type: "string" } },
+                detectedIssuesOrErrors: { type: "array", items: { type: "string" } },
+                actionableNextSteps: { type: "array", items: { type: "string" } },
+              },
+              required: [
+                "activeApp",
+                "summary",
+                "openedWindowsAndTabs",
+                "runningActivities",
+                "detectedIssuesOrErrors",
+                "actionableNextSteps",
+              ],
+            },
+          },
+          generation_config: { thinking_level: "medium" },
+          store: false,
+        },
+        { models: preferredModels, timeoutMs: 32000 }
+      );
+
+      const parsed = JSON.parse(interaction.output_text?.trim() || "{}") as {
+        activeApp?: string;
+        summary?: string;
+        openedWindowsAndTabs?: string[];
+        runningActivities?: string[];
+        detectedIssuesOrErrors?: string[];
+        actionableNextSteps?: string[];
+      };
+
+      res.json({
+        activeApp: parsed.activeApp || "Desktop / Browser",
+        summary: parsed.summary || "Analyzed the shared screen.",
+        openedWindowsAndTabs: Array.isArray(parsed.openedWindowsAndTabs)
+          ? parsed.openedWindowsAndTabs.map(String).slice(0, 15)
+          : [],
+        runningActivities: Array.isArray(parsed.runningActivities)
+          ? parsed.runningActivities.map(String).slice(0, 12)
+          : [],
+        detectedIssuesOrErrors: Array.isArray(parsed.detectedIssuesOrErrors)
+          ? parsed.detectedIssuesOrErrors.map(String).slice(0, 10)
+          : [],
+        actionableNextSteps: Array.isArray(parsed.actionableNextSteps)
+          ? parsed.actionableNextSteps.map(String).slice(0, 8)
+          : [],
+      });
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   // 2. Bidirectional 5-language translator (EN, TA, ML, KN, HI)
   app.post("/api/jarvis/translate", async (req: Request, res: Response) => {
     try {
@@ -641,7 +1098,7 @@ async function createServer() {
       const toName = LANG_NAMES[body.toLang || "ta"] || "Tamil (தமிழ்)";
       const ai = getGeminiClient();
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Translate from ${fromName} to ${toName}:\n\n${text}`,
         system_instruction:
@@ -689,7 +1146,7 @@ async function createServer() {
       const targetLang = LANG_NAMES[body.language || "en"] || "English";
       const ai = getGeminiClient();
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Research official Tamil Nadu land legal documentation process for: ${topic}. Provide accurate step-by-step guidance referencing TNREGINET, eservices.tn.gov.in, or official Tamil Nadu government rules, plus recommended YouTube search queries. Respond in ${targetLang}.`,
         system_instruction:
@@ -782,7 +1239,7 @@ async function createServer() {
       }
       const ai = getGeminiClient();
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Create a safe step-by-step Windows laptop automation plan and script for: "${command}". Include a direct web/protocol launchUrl if applicable (for WhatsApp messaging use https://web.whatsapp.com/send?text=...; for VS Code use vscode://; for Mail use mailto:; for Windows Settings use ms-settings:).`,
         system_instruction:
@@ -853,7 +1310,7 @@ async function createServer() {
       const explainLangName = LANG_NAMES[body.explainLang || "en"] || "English";
       const ai = getGeminiClient();
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Build clean, idiomatic ${codeLang} code for: ${prompt}. Reference established open-source libraries or official documentation, and provide a clear line-by-line explanation written in ${explainLangName}.`,
         system_instruction:
@@ -937,7 +1394,7 @@ async function createServer() {
         suggestion: `As Sudharsan's close, caring best friend, share 3 warm, practical life or mindset suggestions${mood ? ` for: ${mood}` : " to make today joyful and focused"}. Respond in ${targetLang}.`,
       };
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: promptByMode[mode] || promptByMode.quote,
         system_instruction:
@@ -996,7 +1453,7 @@ async function createServer() {
             .join("\n")
         : "";
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: [
           `User request for self-code update / new Jarvis skill:\n${userRequest}`,
@@ -1113,7 +1570,7 @@ async function createServer() {
         ? `Teach Sudharsan a ${level} ${track} lesson specifically on: "${customTopic}". Explain clearly in ${targetLang} with real runnable code/query/DAX example, step-by-step walkthrough, a hands-on practice task, a 4-option multiple choice quiz, and 2 YouTube study search queries.`
         : `Teach Sudharsan the next essential ${level} ${track} lesson (skip already covered topics: ${completedList || "none"}). Explain clearly in ${targetLang} with real runnable code/query/DAX example, step-by-step walkthrough, a hands-on practice task, a 4-option multiple choice quiz, and 2 YouTube study search queries.`;
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: prompt,
         system_instruction:
@@ -1222,7 +1679,7 @@ async function createServer() {
       const targetLang = LANG_NAMES[body.language || "en"] || "English";
       const ai = getGeminiClient();
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Sudharsan asked Jarvis to "update your package" to learn and support: "${topic}". Research the latest accurate facts or official open-source package/library via Google Search. Provide: (1) a concise spoken summary in ${targetLang}, (2) a detailed reusable knowledgeNote Jarvis will store in her local brain, (3) a suggested VS Code file path under src/skills/, (4) an optional npm install command if an open-source package applies (empty string otherwise), (5) a clean TypeScript module codePatch Sudharsan can inspect and paste into VS Code, and (6) a short skillName and triggerPhrase.`,
         system_instruction:
@@ -1462,7 +1919,7 @@ if __name__ == "__main__":
       const targetLang = LANG_NAMES[body.language || "en"] || "English";
       const ai = getGeminiClient();
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Answer this gold/silver/finance question clearly using up-to-date live search data. Respond in ${targetLang}. Mention key numbers, Chennai/India retail context when relevant, and add a brief 1-line note that this is informational, not personal financial advice.\nQuestion: ${query}`,
         tools: [{ type: "google_search" }],
@@ -1500,7 +1957,7 @@ if __name__ == "__main__":
       const targetLang = LANG_NAMES[body.language || "en"] || "English";
 
       const ai = getGeminiClient();
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Create a practical, tasty, authentic recipe for: "${query}".
 Preferred cuisine/style: ${cuisine}
@@ -1656,43 +2113,49 @@ If a shared link cannot be directly streamed, use available page/search context 
 
       if (videoBase64) {
         const cleanMime = mimeType.startsWith("video/") ? mimeType : "video/mp4";
-        interaction = await ai.interactions.create({
-          model: "gemini-helium",
-          input: [
-            {
-              type: "video",
-              mime_type: cleanMime,
-              data: videoBase64,
-            },
-            {
+        interaction = await createInteractionWithFallback(
+          ai,
+          {
+            input: [
+              {
+                type: "video",
+                mime_type: cleanMime,
+                data: videoBase64,
+              },
+              {
+                type: "text",
+                text: instructionText,
+              },
+            ],
+            response_format: {
               type: "text",
-              text: instructionText,
+              mime_type: "application/json",
+              schema: outputSchema,
             },
-          ],
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: outputSchema,
+            generation_config: { thinking_level: "low" },
+            store: false,
           },
-          generation_config: { thinking_level: "low" },
-          store: false,
-        });
+          { timeoutMs: 45000 }
+        );
       } else {
         // URL path: use google_search + url_context to inspect YouTube/web video info
-        const step1 = await ai.interactions.create({
-          model: "gemini-helium",
-          input: `Inspect and understand this video URL thoroughly (title, creator, transcript/description/topic/main points): ${videoUrl}\n${
-            focusPrompt ? `User focus: ${focusPrompt}` : ""
-          }`,
-          tools: [{ type: "google_search" }],
-          generation_config: { thinking_level: "low" },
-          store: false,
-        });
+        const step1 = await createInteractionWithFallback(
+          ai,
+          {
+            input: `Inspect and understand this video URL thoroughly (title, creator, transcript/description/topic/main points): ${videoUrl}\n${
+              focusPrompt ? `User focus: ${focusPrompt}` : ""
+            }`,
+            tools: [{ type: "google_search" }],
+            generation_config: { thinking_level: "low" },
+            store: false,
+          },
+          { timeoutMs: 35000 }
+        );
         const step1Steps = Array.isArray(step1.steps) ? step1.steps : [];
         sources = extractSources(step1Steps);
         const contextText = (step1.output_text || "").trim();
 
-        interaction = await ai.interactions.create({
+        interaction = await createInteractionWithFallback(ai, {
           model: "gemini-helium",
           input: `Video URL: ${videoUrl}\nGathered video context:\n${contextText || "(limited context available)"}\n\n${instructionText}`,
           response_format: {
@@ -1766,8 +2229,7 @@ If a shared link cannot be directly streamed, use available page/search context 
         ? `Research using official Tamil Nadu Registration Department pages (site:tnreginet.gov.in): ${query}. Gather accurate procedures, documents, portals, and limitations. Note clearly that this is general public information, not legal advice, and does not verify title ownership.`
         : `Research thoroughly using up-to-date public web sources: ${query}. Gather concrete facts, comparisons, trends, risks, and cited URLs.`;
 
-      const searchTurn = await ai.interactions.create({
-        model: "gemini-helium",
+      const searchTurn = await createInteractionWithFallback(ai, {
         input: searchPrompt,
         tools: [{ type: "google_search" }],
         generation_config: { thinking_level: "low" },
@@ -1789,7 +2251,7 @@ If a shared link cannot be directly streamed, use available page/search context 
       const finalSources = rawSources.length > 0 ? rawSources : collectedSources;
       const evidenceText = (searchTurn.output_text || "").trim();
 
-      const reportTurn = await ai.interactions.create({
+      const reportTurn = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Using ONLY the gathered research evidence below, write a structured research report in ${targetLang}.
 Topic: ${query}
@@ -1886,7 +2348,7 @@ ${officialOnly ? "Important: Explicitly note in risks/limitations that this is g
           ]
         : `${prompt}\n\nDocument content:\n${documentText.slice(0, 60000)}`;
 
-      const interaction = await ai.interactions.create({
+      const interaction = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: inputPayload,
         response_format: {
@@ -1940,8 +2402,7 @@ ${officialOnly ? "Important: Explicitly note in risks/limitations that this is g
         ? `latest today's news about: ${customQuery}`
         : `top breaking news headlines today for ${category}${category === "Tamil Nadu" || category === "India" || category === "Business & Gold" ? " (including gold rate/market news when relevant)" : ""}`;
 
-      const searchTurn = await ai.interactions.create({
-        model: "gemini-helium",
+      const searchTurn = await createInteractionWithFallback(ai, {
         input: `Search live for ${topic}. Collect today's most important factual stories with sources and URLs.`,
         tools: [{ type: "google_search" }],
         generation_config: { thinking_level: "low" },
@@ -1952,7 +2413,7 @@ ${officialOnly ? "Important: Explicitly note in risks/limitations that this is g
       const sources = extractSources(steps);
       const evidence = (searchTurn.output_text || "").trim();
 
-      const jsonTurn = await ai.interactions.create({
+      const jsonTurn = await createInteractionWithFallback(ai, {
         model: "gemini-helium",
         input: `Using ONLY the live news context below, return today's news briefing in ${targetLang}.
 Category: ${customQuery || category}
@@ -2019,20 +2480,22 @@ ${evidence || "(limited live news context found)"}`,
     }
   });
 
-  // Downloadable Local Python Companion script combining Ollama_Friday_ai desktop features
+  // Downloadable Local Python Companion script combining Ollama_Friday_ai + running windows inspection
   app.get("/api/jarvis/local-bridge-script", (_req: Request, res: Response) => {
-    const script = `"""Jarvis Local Windows Companion (from Ollama_Friday_ai features)
+    const script = `"""Jarvis Local Windows Companion (System Monitor + Running Apps + Audio/Brightness + Wake Word)
 Adds native desktop abilities browsers cannot run directly:
   1. System Monitor (CPU / RAM / Disk / NVIDIA GPU via psutil)
-  2. Windows Brightness control (screen_brightness_control)
-  3. Windows Master Volume & Mute (pycaw)
-  4. Offline "Hey Jarvis" Wake Word (openWakeWord)
+  2. Running Apps & Open Windows Inspector (for end-to-end PC awareness)
+  3. Windows Brightness control (screen_brightness_control)
+  4. Windows Master Volume & Mute (pycaw)
+  5. Offline "Hey Jarvis" Wake Word (openWakeWord)
 
 Install once in VS Code terminal:
   pip install psutil screen-brightness-control pycaw comtypes openwakeword sounddevice numpy
 
 Run:
   python jarvis_local_bridge.py status
+  python jarvis_local_bridge.py apps
   python jarvis_local_bridge.py brightness 60
   python jarvis_local_bridge.py volume 40
   python jarvis_local_bridge.py mute
@@ -2070,6 +2533,29 @@ def system_status():
         except Exception:
             pass
     print(json.dumps(info, indent=2))
+
+def list_running_apps():
+    apps = []
+    if sys.platform == "win32":
+        try:
+            ps_cmd = "Get-Process | Where-Object {$_.MainWindowTitle -ne ''} | Select-Object ProcessName,MainWindowTitle | ConvertTo-Json"
+            out = subprocess.check_output(["powershell", "-NoProfile", "-Command", ps_cmd], text=True, timeout=5)
+            parsed = json.loads(out) if out.strip() else []
+            if isinstance(parsed, dict):
+                parsed = [parsed]
+            apps = [{"app": p.get("ProcessName"), "window": p.get("MainWindowTitle")} for p in parsed]
+        except Exception:
+            pass
+    try:
+        import psutil
+        top_procs = sorted(
+            [p.info for p in psutil.process_iter(["name", "memory_percent"])],
+            key=lambda x: x.get("memory_percent") or 0,
+            reverse=True,
+        )[:15]
+    except Exception:
+        top_procs = []
+    print(json.dumps({"openWindows": apps, "topProcesses": top_procs}, indent=2))
 
 def set_brightness(value: int):
     import screen_brightness_control as sbc
@@ -2111,6 +2597,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1].lower() if len(sys.argv) > 1 else "status"
     if cmd == "status":
         system_status()
+    elif cmd == "apps":
+        list_running_apps()
     elif cmd == "brightness" and len(sys.argv) > 2:
         set_brightness(int(sys.argv[2]))
     elif cmd == "volume" and len(sys.argv) > 2:
@@ -2122,7 +2610,7 @@ if __name__ == "__main__":
     elif cmd == "wake":
         listen_wake_word()
     else:
-        print("Usage: python jarvis_local_bridge.py [status|brightness N|volume N|mute|unmute|wake]")
+        print("Usage: python jarvis_local_bridge.py [status|apps|brightness N|volume N|mute|unmute|wake]")
 `;
     res.json({
       filename: "jarvis_local_bridge.py",
@@ -2131,22 +2619,448 @@ if __name__ == "__main__":
     });
   });
 
+  // Downloadable Windows Native Precision Hand & Finger Air Mouse (One-Euro stabilized across tabs & whole PC)
+  app.get("/api/jarvis/hand-mouse-script", (_req: Request, res: Response) => {
+    const script = `"""Jarvis Precision Hand & Finger Air Mouse (One-Euro Stabilized for Whole Computer & Browser Tabs)
+Moves your real Windows/Mac/Linux desktop cursor smoothly across ALL apps, monitors, and browser tabs:
+  - Point index finger        -> One-Euro stabilized cursor movement (zero jitter, crisp edge reach)
+  - Thumb + Index pinch       -> Left click (with pinch-lock stabilization + hold > 0.4s to drag)
+  - Thumb + Middle pinch      -> Right click
+  - Index + Middle raised     -> Smooth vertical scroll
+  - Thumb + Pinky pinch       -> Switch Browser Tab (Ctrl+Tab)
+  - Thumb + Ring pinch        -> Switch Desktop Window (Alt+Tab)
+  - Press 'Q' in camera window or move mouse to top-left corner -> Stop immediately
+
+Install once in VS Code terminal:
+  pip install opencv-python mediapipe pyautogui
+
+Run:
+  python jarvis_hand_mouse.py
+"""
+import math
+import time
+import cv2
+import mediapipe as mp
+import pyautogui
+
+pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0
+
+SCREEN_W, SCREEN_H = pyautogui.size()
+MARGIN_X = 0.14
+MARGIN_Y = 0.13
+PINCH_DOWN_RATIO = 0.31
+PINCH_UP_RATIO = 0.44
+CLICK_COOLDOWN = 0.34
+DRAG_HOLD_SEC = 0.42
+DEADZONE_PX = 1.6
+
+mp_hands = mp.solutions.hands
+mp_draw = mp.solutions.drawing_utils
+
+
+class OneEuroFilter:
+    def __init__(self, min_cutoff=1.1, beta=0.018, d_cutoff=1.0):
+        self.min_cutoff = min_cutoff
+        self.beta = beta
+        self.d_cutoff = d_cutoff
+        self.x_prev = None
+        self.dx_prev = 0.0
+        self.t_prev = None
+
+    def _alpha(self, cutoff, dt):
+        tau = 1.0 / (2.0 * math.pi * cutoff)
+        return 1.0 / (1.0 + tau / max(dt, 1e-4))
+
+    def filter(self, x, t):
+        if self.t_prev is None:
+            self.t_prev = t
+            self.x_prev = x
+            return x
+        dt = max(t - self.t_prev, 1e-4)
+        self.t_prev = t
+        dx = (x - self.x_prev) / dt
+        a_d = self._alpha(self.d_cutoff, dt)
+        dx_hat = a_d * dx + (1.0 - a_d) * self.dx_prev
+        self.dx_prev = dx_hat
+        cutoff = self.min_cutoff + self.beta * abs(dx_hat)
+        a = self._alpha(cutoff, dt)
+        x_hat = a * x + (1.0 - a) * self.x_prev
+        self.x_prev = x_hat
+        return x_hat
+
+
+def dist(a, b):
+    return math.hypot(a.x - b.x, a.y - b.y)
+
+
+def main():
+    cap = cv2.VideoCapture(0)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 960)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 540)
+    if not cap.isOpened():
+        raise RuntimeError("Could not open webcam (camera index 0).")
+
+    fx = OneEuroFilter(min_cutoff=1.2, beta=0.015)
+    fy = OneEuroFilter(min_cutoff=1.2, beta=0.015)
+    cur_x, cur_y = SCREEN_W / 2.0, SCREEN_H / 2.0
+
+    left_down = False
+    left_down_at = 0.0
+    dragging = False
+    right_down = False
+    tab_down = False
+    win_down = False
+    last_click = 0.0
+    prev_scroll_y = None
+
+    with mp_hands.Hands(
+        max_num_hands=1,
+        model_complexity=1,
+        min_detection_confidence=0.72,
+        min_tracking_confidence=0.72,
+    ) as hands:
+        print("Jarvis Precision Hand Mouse active across all tabs & windows. Press 'q' to quit.")
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+
+            frame = cv2.flip(frame, 1)
+            h, w, _ = frame.shape
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            result = hands.process(rgb)
+
+            cv2.rectangle(
+                frame,
+                (int(w * MARGIN_X), int(h * MARGIN_Y)),
+                (int(w * (1 - MARGIN_X)), int(h * (1 - MARGIN_Y))),
+                (56, 189, 248),
+                1,
+            )
+
+            status = "Show hand inside blue box"
+            if result.multi_hand_landmarks:
+                lm = result.multi_hand_landmarks[0].landmark
+                mp_draw.draw_landmarks(frame, result.multi_hand_landmarks[0], mp_hands.HAND_CONNECTIONS)
+
+                wrist = lm[0]
+                mid_mcp = lm[9]
+                index_mcp = lm[5]
+                pinky_mcp = lm[17]
+                palm = max(0.05, (dist(wrist, mid_mcp) + dist(index_mcp, pinky_mcp)) * 0.55)
+
+                thumb = lm[4]
+                index_tip = lm[8]
+                middle_tip = lm[12]
+                ring_tip = lm[16]
+                pinky_tip = lm[20]
+
+                # Weighted fingertip + PIP blend reduces landmark jitter while keeping sharp reach
+                aim_x = index_tip.x * 0.85 + lm[7].x * 0.15
+                aim_y = index_tip.y * 0.85 + lm[7].y * 0.15
+
+                nx = min(1.0, max(0.0, (aim_x - MARGIN_X) / (1.0 - 2 * MARGIN_X)))
+                ny = min(1.0, max(0.0, (aim_y - MARGIN_Y) / (1.0 - 2 * MARGIN_Y)))
+
+                now = time.perf_counter()
+                filt_x = fx.filter(nx * SCREEN_W, now)
+                filt_y = fy.filter(ny * SCREEN_H, now)
+
+                left_ratio = dist(thumb, index_tip) / palm
+                right_ratio = dist(thumb, middle_tip) / palm
+                ring_ratio = dist(thumb, ring_tip) / palm
+                pinky_ratio = dist(thumb, pinky_tip) / palm
+                two_finger_gap = dist(index_tip, middle_tip) / palm
+
+                # Freeze cursor micro-drift briefly right as a pinch closes so clicks stay on target
+                pinch_approaching = left_ratio < 0.37 and not dragging
+                if not pinch_approaching:
+                    if math.hypot(filt_x - cur_x, filt_y - cur_y) > DEADZONE_PX:
+                        cur_x, cur_y = filt_x, filt_y
+                        pyautogui.moveTo(int(cur_x), int(cur_y))
+
+                if left_ratio > PINCH_UP_RATIO and two_finger_gap < 0.33 and index_tip.y < lm[6].y and middle_tip.y < lm[10].y:
+                    if prev_scroll_y is not None:
+                        dy = prev_scroll_y - index_tip.y
+                        if abs(dy) > 0.005:
+                            pyautogui.scroll(int(dy * 1100))
+                    prev_scroll_y = index_tip.y
+                    status = "Two-finger scroll"
+                else:
+                    prev_scroll_y = None
+                    status = "One-Euro cursor active"
+
+                # Left click & pinch-drag
+                if left_ratio < PINCH_DOWN_RATIO:
+                    if not left_down:
+                        left_down = True
+                        left_down_at = now
+                    elif not dragging and (now - left_down_at) > DRAG_HOLD_SEC:
+                        pyautogui.mouseDown(button="left")
+                        dragging = True
+                    status = "Dragging" if dragging else "Pinch click"
+                elif left_ratio > PINCH_UP_RATIO and left_down:
+                    if dragging:
+                        pyautogui.mouseUp(button="left")
+                        dragging = False
+                    elif (now - last_click) > CLICK_COOLDOWN:
+                        pyautogui.click(button="left")
+                        last_click = now
+                    left_down = False
+
+                # Right click (thumb + middle)
+                if right_ratio < PINCH_DOWN_RATIO:
+                    if not right_down and (now - last_click) > CLICK_COOLDOWN:
+                        pyautogui.click(button="right")
+                        last_click = now
+                        status = "Right click"
+                    right_down = True
+                elif right_ratio > PINCH_UP_RATIO:
+                    right_down = False
+
+                # Switch Browser Tab (thumb + pinky pinch -> Ctrl+Tab)
+                if pinky_ratio < PINCH_DOWN_RATIO:
+                    if not tab_down and (now - last_click) > 0.55:
+                        pyautogui.hotkey("ctrl", "tab")
+                        last_click = now
+                        status = "Next Browser Tab (Ctrl+Tab)"
+                    tab_down = True
+                elif pinky_ratio > PINCH_UP_RATIO:
+                    tab_down = False
+
+                # Switch Window (thumb + ring pinch -> Alt+Tab)
+                if ring_ratio < PINCH_DOWN_RATIO:
+                    if not win_down and (now - last_click) > 0.65:
+                        pyautogui.hotkey("alt", "tab")
+                        last_click = now
+                        status = "Switch Window (Alt+Tab)"
+                    win_down = True
+                elif ring_ratio > PINCH_UP_RATIO:
+                    win_down = False
+
+            cv2.putText(frame, status, (16, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (56, 189, 248), 2)
+            cv2.imshow("Jarvis Precision Hand Mouse (Q to quit)", frame)
+            if cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+
+    cap.release()
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
+`;
+    res.json({
+      filename: "jarvis_hand_mouse.py",
+      installCommand: "pip install opencv-python mediapipe pyautogui",
+      script,
+    });
+  });
+
+  // Multilingual natural female TTS fallback/engine (English, Tamil, Malayalam, Kannada, Hindi)
+  app.post("/api/jarvis/tts", async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as {
+        text?: string;
+        lang?: string;
+      };
+      const rawText = typeof body.text === "string" ? body.text.trim() : "";
+      const langKey =
+        typeof body.lang === "string" && body.lang in LANG_BCP47 ? body.lang : "en";
+      const bcp47 = LANG_BCP47[langKey];
+
+      if (!rawText) {
+        res.status(400).json({ error: "Text is required for speech synthesis." });
+        return;
+      }
+
+      // Limit single synthesis chunk size for crisp latency
+      const text = rawText.slice(0, 750);
+      const cacheKey = `${langKey}:${text}`;
+      const cached = ttsCache.get(cacheKey);
+      if (cached) {
+        res.json({ audioBase64: cached, mimeType: "audio/wav", lang: bcp47, cached: true });
+        return;
+      }
+
+      const audioAi = getAudioGeminiClient();
+      const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"] as const;
+      let interaction: Awaited<ReturnType<typeof audioAi.interactions.create>> | null = null;
+      let lastTtsErr: unknown = null;
+
+      for (let i = 0; i < ttsModels.length; i++) {
+        try {
+          interaction = await withTimeout(
+            audioAi.interactions.create({
+              model: ttsModels[i],
+              input: [
+                {
+                  type: "text",
+                  text,
+                  annotations: [
+                    {
+                      type: "speech_metadata",
+                      style:
+                        "Warm, youthful Indian girl in her twenties speaking with a gentle, natural Indian cadence, sweet, expressive, feminine, and crystal-clear",
+                    },
+                  ],
+                },
+              ],
+              response_format: { type: "audio" },
+              generation_config: {
+                speech_config: [
+                  {
+                    language: bcp47,
+                    voice: "Kore",
+                  },
+                ],
+              },
+              store: false,
+            }),
+            16000,
+            "Upstream model timed out."
+          );
+          lastTtsErr = null;
+          break;
+        } catch (ttsErr) {
+          lastTtsErr = ttsErr;
+          if (!isRetryableUpstreamError(ttsErr) || i === ttsModels.length - 1) {
+            break;
+          }
+          await sleepMs(350);
+        }
+      }
+
+      if (!interaction) {
+        throw lastTtsErr || new Error("Speech synthesis failed.");
+      }
+
+      const audioData = interaction.output_audio?.data;
+      if (!audioData) {
+        res.status(502).json({ error: "No audio returned by speech engine." });
+        return;
+      }
+
+      if (ttsCache.size >= TTS_CACHE_MAX) {
+        const oldestKey = ttsCache.keys().next().value;
+        if (oldestKey) ttsCache.delete(oldestKey);
+      }
+      ttsCache.set(cacheKey, audioData);
+
+      res.json({
+        audioBase64: audioData,
+        mimeType: "audio/wav",
+        lang: bcp47,
+      });
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // Multilingual audio transcription fallback for browsers without reliable SpeechRecognition
+  app.post("/api/jarvis/transcribe", async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as {
+        audioBase64?: string;
+        mimeType?: string;
+        lang?: string;
+      };
+      const audioBase64 = typeof body.audioBase64 === "string" ? body.audioBase64.trim() : "";
+      const mimeType =
+        typeof body.mimeType === "string" && body.mimeType.startsWith("audio/")
+          ? body.mimeType.split(";")[0]
+          : "audio/webm";
+      const langKey =
+        typeof body.lang === "string" && body.lang in LANG_NAMES ? body.lang : "en";
+      const langName = LANG_NAMES[langKey];
+
+      if (!audioBase64) {
+        res.status(400).json({ error: "Audio data is required." });
+        return;
+      }
+
+      const audioAi = getAudioGeminiClient();
+      const transcribeInput = [
+        {
+          type: "audio" as const,
+          data: audioBase64,
+          mime_type: mimeType,
+        },
+        {
+          type: "text" as const,
+          text: `Transcribe the spoken audio accurately in ${langName} (preserve mixed English words naturally if spoken). Return only the plain transcript with no quotes or commentary.`,
+        },
+      ];
+
+      let interaction: Awaited<ReturnType<typeof audioAi.interactions.create>> | null = null;
+      try {
+        interaction = await withTimeout(
+          audioAi.interactions.create({
+            model: "gemini-3.5-transcribe",
+            input: transcribeInput,
+            store: false,
+          }),
+          18000,
+          "Upstream model timed out."
+        );
+      } catch (err) {
+        if (!isRetryableUpstreamError(err)) throw err;
+        const ai = getGeminiClient();
+        interaction = await createInteractionWithFallback(
+          ai,
+          {
+            input: transcribeInput,
+            generation_config: { thinking_level: "low" },
+            store: false,
+          },
+          { models: ["gemini-3.5-flash-lite", "gemini-helium"], timeoutMs: 18000 }
+        );
+      }
+
+      const transcript = (interaction.output_text || "").trim();
+      res.json({ transcript, lang: langKey });
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   app.post("/api/jarvis/turn", async (req: Request, res: Response) => {
     try {
       const body = (req.body || {}) as {
         input?: unknown;
         systemInstruction?: string;
         thinkingLevel?: string;
+        geminiModel?: string;
         aiProvider?: "gemini" | "ollama";
         ollamaUrl?: string;
         ollamaModel?: string;
       };
-      const { input, systemInstruction, thinkingLevel, aiProvider, ollamaUrl, ollamaModel } = body;
+      const { input, systemInstruction, thinkingLevel, geminiModel, aiProvider, ollamaUrl, ollamaModel } = body;
 
       if (!input || (typeof input !== "string" && !Array.isArray(input))) {
         res.status(400).json({ error: "Request body must include a valid 'input'." });
         return;
       }
+
+      const safeInput = sanitizeInputPayload(input);
+
+      const rawInputText =
+        typeof safeInput === "string"
+          ? safeInput
+          : JSON.stringify(safeInput);
+      const mentionsPackages = /\b(package|packages|dependency|dependencies|library|libraries|version|updated|update)\b/i.test(
+        rawInputText
+      );
+      const baseSysText =
+        typeof systemInstruction === "string" && systemInstruction.trim()
+          ? systemInstruction.trim()
+          : "You are Jarvis, Sudharsan's warm, loyal, articulate female personal voice AI buddy.";
+      const fullSysText = mentionsPackages
+        ? `${baseSysText}\n\n${getInstalledPackagesPayload().summaryText}`
+        : baseSysText;
 
       // Local Ollama path (works when running Jarvis locally on laptop / VS Code)
       if (aiProvider === "ollama") {
@@ -2157,13 +3071,13 @@ if __name__ == "__main__":
         }
         const model = (ollamaModel || "llama3.2").trim();
         let userText = "";
-        if (typeof input === "string") {
-          userText = input;
-        } else if (Array.isArray(input)) {
-          const lastUser = [...input].reverse().find((item) => (item as { type?: string })?.type === "user_input") as
+        if (typeof safeInput === "string") {
+          userText = safeInput;
+        } else if (Array.isArray(safeInput)) {
+          const lastUser = [...safeInput].reverse().find((item) => (item as { type?: string })?.type === "user_input") as
             | { content?: Array<{ text?: string }> }
             | undefined;
-          userText = lastUser?.content?.map((c) => c.text || "").join(" ").trim() || JSON.stringify(input);
+          userText = lastUser?.content?.map((c) => c.text || "").join(" ").trim() || JSON.stringify(safeInput);
         }
 
         const ollamaRes = await fetch(`${cleanUrl}/api/chat`, {
@@ -2175,12 +3089,9 @@ if __name__ == "__main__":
             messages: [
               {
                 role: "system",
-                content:
-                  typeof systemInstruction === "string" && systemInstruction.trim()
-                    ? systemInstruction.trim()
-                    : "You are Jarvis, Sudharsan's warm female voice buddy.",
+                content: fullSysText,
               },
-              { role: "user", content: userText },
+              { role: "user", content: userText || "Hello" },
             ],
           }),
         });
@@ -2207,30 +3118,94 @@ if __name__ == "__main__":
       const ai = getGeminiClient();
       const resolvedThinking = sanitizeThinkingLevel(thinkingLevel);
 
-      const inputText =
-        typeof input === "string"
-          ? input
-          : JSON.stringify(input).toLowerCase();
+      const hasToolResultStep =
+        Array.isArray(input) &&
+        input.some((item) => (item as { type?: string })?.type === "function_result");
+
+      // Unwrap single user_input turn into a direct string for minimal overhead
+      let optimizedInput: unknown = safeInput;
+      if (
+        !hasToolResultStep &&
+        Array.isArray(safeInput) &&
+        safeInput.length === 1 &&
+        (safeInput[0] as { type?: string })?.type === "user_input"
+      ) {
+        const parts = (safeInput[0] as { content?: Array<{ type?: string; text?: string }> }).content;
+        if (Array.isArray(parts) && parts.every((p) => p?.type === "text" && typeof p.text === "string")) {
+          optimizedInput = parts.map((p) => p.text).join("\n").trim();
+        }
+      }
+
+      const inputText = rawInputText.toLowerCase();
       const needsWebSearch =
-        /\b(weather|climate|temperature|forecast|rain|humidity|amazon|shirt|shirts|price|cost|cheap|low[- ]cost|buy|shop|badminton|rules|health|doctor|symptom|pain|fever|cold|diet|nutrition|sleep|exercise|posture|youtube|video|summarize|summary|job|jobs|hiring|career|apply|opening|vacancy|internship|linkedin|naukri|indeed|tamil\s?nadu|patta|chitta|ec|encumbrance|fmb|tslr|tnreginet|land|deed|legal|dtcp|cmda|guideline|news|today|latest|current|search|update\s+your\s+package|package|gold|silver|finance|rate|market|nifty|sensex|dollar|inr|cooking|recipe|cook|rapido|auto|uber|ola|movie|ticket|bookmyshow|book|booking|train|bus|irctc|redbus|swiggy|zomato)\b/i.test(
+        !hasToolResultStep &&
+        /\b(weather|climate|temperature|forecast|rain|humidity|amazon|shirt|shirts|price|cost|cheap|low[- ]cost|buy|shop|badminton|rules|health|doctor|symptom|pain|fever|cold|diet|nutrition|sleep|exercise|posture|youtube|video|job|jobs|hiring|career|apply|opening|vacancy|internship|linkedin|naukri|indeed|tamil\s?nadu|patta|chitta|ec|encumbrance|fmb|tslr|tnreginet|land|deed|legal|dtcp|cmda|guideline|news|today|latest|current|gold|silver|finance|rate|market|nifty|sensex|dollar|inr|cooking|recipe|cook|rapido|auto|uber|ola|movie|ticket|bookmyshow|train|bus|irctc|redbus|swiggy|zomato)\b/i.test(
           inputText
         );
 
-      const activeTools = needsWebSearch
-        ? JARVIS_AGENT_TOOLS
-        : JARVIS_AGENT_TOOLS.filter((tool) => tool.type !== "google_search");
+      const activeTools = selectToolsForTurn(inputText, hasToolResultStep, needsWebSearch);
+      const sysText = fullSysText;
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-helium",
-        input: input as Parameters<typeof ai.interactions.create>[0]["input"],
-        system_instruction:
-          typeof systemInstruction === "string" && systemInstruction.trim()
-            ? systemInstruction.trim()
-            : "You are Jarvis, Sudharsan's warm, loyal, articulate female personal voice AI buddy.",
-        tools: activeTools,
-        generation_config: { thinking_level: resolvedThinking },
-        store: false,
-      });
+      const selectedModel = sanitizeGeminiModel(geminiModel);
+      const candidateModels =
+        resolvedThinking === "high" && !hasToolResultStep && selectedModel === "gemini-3.5-flash-lite"
+          ? (["gemini-helium", "gemini-3.5-flash-lite", "gemini-4-hydrogen"] as const)
+          : buildModelFallbackChain(selectedModel);
+      let interaction: Awaited<ReturnType<typeof ai.interactions.create>> | null = null;
+      let lastErr: unknown = null;
+
+      for (let i = 0; i < candidateModels.length; i++) {
+        const model = candidateModels[i];
+        const isLastAttempt = i === candidateModels.length - 1;
+        const timedOutEarlier =
+          lastErr instanceof Error && lastErr.message.toLowerCase().includes("timed out");
+        // If previous attempts timed out with grounding/tools, drop google_search & heavy tools on final rescue attempt
+        const attemptTools =
+          isLastAttempt && timedOutEarlier
+            ? activeTools.filter((t) => t.type === "function").slice(0, 2)
+            : activeTools;
+
+        try {
+          const perModelTimeoutMs =
+            i === 0 ? (needsWebSearch ? 19000 : 16000) : i === 1 ? 15000 : 14000;
+          const createParams: Record<string, unknown> = {
+            model,
+            input: optimizedInput,
+            system_instruction: sysText,
+            stream: false,
+            store: false,
+          };
+          if (attemptTools.length > 0) {
+            createParams.tools = attemptTools;
+          }
+          // Attach thinking_level only on models that support it (gemini-helium / gemini-4-hydrogen)
+          const supportsThinking = model === "gemini-helium" || model === "gemini-4-hydrogen";
+          if (!hasToolResultStep && supportsThinking && resolvedThinking !== "low") {
+            createParams.generation_config = { thinking_level: resolvedThinking };
+          }
+          interaction = await withTimeout(
+            ai.interactions.create(
+              createParams as unknown as Parameters<typeof ai.interactions.create>[0] & {
+                stream: false;
+              }
+            ),
+            perModelTimeoutMs,
+            "Upstream model timed out."
+          );
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (!isRetryableUpstreamError(err) || isLastAttempt) {
+            break;
+          }
+          await sleepMs(isRateLimitError(err) ? 500 + i * 250 : 150);
+        }
+      }
+
+      if (!interaction) {
+        throw lastErr || new Error("Unable to contact Gemini API.");
+      }
 
       const steps = Array.isArray(interaction.steps) ? interaction.steps : [];
       const functionCalls: Array<{

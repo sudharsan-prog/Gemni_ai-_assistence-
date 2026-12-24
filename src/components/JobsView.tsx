@@ -67,6 +67,7 @@ export function JobsView({
   const [buildingScript, setBuildingScript] = useState(false);
   const [scriptError, setScriptError] = useState<string | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [confirmApplyDownload, setConfirmApplyDownload] = useState(false);
 
   const portals = useMemo(
     () => buildJobPortalLinks(role, location, experience === "any" ? undefined : experience),
@@ -130,6 +131,7 @@ export function JobsView({
           filename: data.filename || "jarvis-apply-helper.py",
           script: data.script,
         });
+        setConfirmApplyDownload(false);
       }
     } catch (err) {
       setScriptError(
@@ -301,9 +303,19 @@ export function JobsView({
 
             {applyScript && (
               <div className="space-y-3">
+                <label className="flex items-center gap-2 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/70 dark:bg-[#041026]/65 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmApplyDownload}
+                    onChange={(e) => setConfirmApplyDownload(e.target.checked)}
+                    className="rounded border-sky-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>I reviewed the script below and confirm downloading it to run locally.</span>
+                </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    disabled={!confirmApplyDownload}
                     onClick={() =>
                       downloadTextFile(
                         applyScript.filename,
@@ -311,7 +323,7 @@ export function JobsView({
                         "text/x-python;charset=utf-8"
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-40"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download {applyScript.filename}</span>

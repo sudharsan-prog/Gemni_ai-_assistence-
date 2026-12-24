@@ -3,9 +3,10 @@ import type { VoicePhase } from "../types/jarvis";
 interface VoiceCoreOrbProps {
   phase: VoicePhase;
   size?: "sm" | "lg" | "xl";
+  audioLevel?: number;
 }
 
-export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
+export function VoiceCoreOrb({ phase, size = "xl", audioLevel = 0 }: VoiceCoreOrbProps) {
   const isXl = size === "xl";
   const isLg = size === "lg";
   const box = isXl ? "w-44 h-44 sm:w-48 sm:h-48" : isLg ? "w-20 h-20" : "w-8 h-8";
@@ -44,16 +45,18 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
     ? [10, 18, 14, 9]
     : [5, 9, 7, 4];
 
+  const reactiveScale = phase === "listening" && audioLevel > 0.02 ? 1 + Math.min(0.28, audioLevel * 0.9) : 1;
+
   return (
     <div
-      className={`relative ${box} rounded-full flex items-center justify-center shrink-0 select-none ${
+      className={`relative ${box} rounded-full flex items-center justify-center shrink-0 select-none pointer-events-none ${
         isXl ? "techno-orb-halo" : ""
       }`}
       aria-hidden="true"
     >
       <svg
         viewBox="0 0 120 120"
-        className={`w-full h-full ${phase === "thinking" ? "animate-jarvis-spin" : ""}`}
+        className={`w-full h-full pointer-events-none ${phase === "thinking" ? "animate-jarvis-spin" : ""}`}
         fill="none"
       >
         <circle
@@ -78,11 +81,16 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
           cx="60"
           cy="60"
           r="43"
-          className={`transition-transform duration-300 ${innerStroke} ${
-            phase === "listening" || phase === "speaking" ? "animate-jarvis-breathe" : ""
+          className={`transition-transform duration-150 ${innerStroke} ${
+            phase === "speaking" || (phase === "listening" && audioLevel <= 0.02)
+              ? "animate-jarvis-breathe"
+              : ""
           }`}
           strokeWidth={isXl ? "1" : "1.5"}
-          style={{ transformOrigin: "60px 60px" }}
+          style={{
+            transformOrigin: "60px 60px",
+            transform: phase === "listening" && audioLevel > 0.02 ? `scale(${reactiveScale.toFixed(3)})` : undefined,
+          }}
         />
         <circle
           cx="60"
@@ -95,23 +103,30 @@ export function VoiceCoreOrb({ phase, size = "xl" }: VoiceCoreOrbProps) {
 
       {/* Center acoustic equalizer bars */}
       <div
-        className={`absolute inset-0 flex items-center justify-center ${
+        className={`absolute inset-0 pointer-events-none flex items-center justify-center ${
           isXl ? "gap-1.5" : isLg ? "gap-1" : "gap-0.5"
         }`}
       >
-        {bars.map((h, i) => (
-          <span
-            key={i}
-            className={`rounded-full transition-colors duration-200 ${barBg} ${
-              isXl ? "w-1" : isLg ? "w-0.5" : "w-[1.5px]"
-            } ${active ? "jarvis-wave-bar" : ""}`}
-            style={{
-              height: `${isXl ? Math.round(h * 0.65) : h}px`,
-              animationDelay: `${i * 95}ms`,
-              opacity: active ? 1 : 0.78,
-            }}
-          />
-        ))}
+        {bars.map((h, i) => {
+          const boost =
+            phase === "listening" && audioLevel > 0.02
+              ? 1 + Math.min(0.85, audioLevel * 2.2)
+              : 1;
+          const basePx = isXl ? Math.round(h * 0.65) : h;
+          return (
+            <span
+              key={i}
+              className={`rounded-full transition-colors duration-200 ${barBg} ${
+                isXl ? "w-1" : isLg ? "w-0.5" : "w-[1.5px]"
+              } ${active ? "jarvis-wave-bar" : ""}`}
+              style={{
+                height: `${Math.round(basePx * boost)}px`,
+                animationDelay: `${i * 95}ms`,
+                opacity: active ? 1 : 0.78,
+              }}
+            />
+          );
+        })}
       </div>
     </div>
   );

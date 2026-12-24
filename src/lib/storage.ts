@@ -45,7 +45,74 @@ export const INITIAL_JOB_APPLICATIONS: JobApplication[] = [];
 export const INITIAL_TRANSLATIONS: TranslationRecord[] = [];
 export const INITIAL_CONTACTS: ContactItem[] = [];
 export const INITIAL_TASKS: TaskItem[] = [];
-export const INITIAL_PACKAGE_UPDATES: PackageUpdateResult[] = [];
+export const INITIAL_PACKAGE_UPDATES: PackageUpdateResult[] = [
+  {
+    id: "builtin-pkg-mediapipe",
+    topic: "@mediapipe/tasks-vision (^1.5.0) — Finger Air Mouse",
+    summary:
+      "Live 21-landmark webcam hand tracking that moves the Jarvis cursor with your index finger, pinches thumb + index to click options, and scrolls with two fingers — plus downloadable Windows jarvis_hand_mouse.py.",
+    knowledgeNote:
+      "Installed @mediapipe/tasks-vision with local WASM (/mediapipe-wasm) and hand_landmarker.task model for offline zero-quota finger tracking.",
+    targetFilePath: "src/hooks/useAirMouse.ts",
+    installCommand: "npm install @mediapipe/tasks-vision",
+    codePatch: "// Active in Jarvis: src/hooks/useAirMouse.ts + src/components/AirMouseOverlay.tsx",
+    skillName: "Finger Air Mouse",
+    triggerPhrase: "finger tracking",
+    sources: [],
+    createdAt: 1735056000000,
+  },
+  {
+    id: "builtin-pkg-genai-voice",
+    topic: "@google/genai (^2.4.0) — Fast Routing & Indian Girl Voice",
+    summary:
+      "Updated voice engine with Flash-Lite priority routing, timeout shield, and Indian girl neural TTS (Gemini Kore) across English, Tamil, Malayalam, Kannada, and Hindi.",
+    knowledgeNote:
+      "Configured createInteractionWithFallback and /api/jarvis/turn to prioritize gemini-3.5-flash-lite with 11s-14s model caps and warm female Kore speech.",
+    targetFilePath: "server.ts",
+    installCommand: "npm install @google/genai",
+    codePatch: "// Active in Jarvis: server.ts (/api/jarvis/turn, /api/jarvis/tts)",
+    skillName: "Fast Indian Girl Voice",
+    triggerPhrase: "speak faster",
+    sources: [],
+    createdAt: 1735055000000,
+  },
+  {
+    id: "builtin-pkg-openultron",
+    topic: "OpenUltron Security Shield & Offline Tools",
+    summary:
+      "Masks accidental API keys, JWTs, or tokens before cloud AI calls, scans pasted code/links offline, and runs instant zero-quota unit & Tamil Nadu land conversions, SHA-256, Base64, and JSON validation.",
+    knowledgeNote:
+      "Ported safe offline utilities and outbound secret redaction in src/lib/privacy.ts and src/lib/ultronTools.ts.",
+    targetFilePath: "src/lib/ultronTools.ts",
+    installCommand: "built-in (zero extra packages)",
+    codePatch: "// Active in Jarvis: src/lib/privacy.ts + src/lib/ultronTools.ts",
+    skillName: "Offline Security & Converter",
+    triggerPhrase: "convert 5 cent to sqft",
+    sources: [],
+    createdAt: 1735054000000,
+  },
+  {
+    id: "builtin-pkg-ollama-research",
+    topic: "Ollama Switcher, Deep Research & Windows Bridge",
+    summary:
+      "Top header dropdown to switch instantly between Cloud Gemini and Local Ollama (qwen3:8b / llama3.2), plus Deep Research + TNREGINET mode, PDF Document Q&A, and jarvis_local_bridge.py.",
+    knowledgeNote:
+      "Connected /api/jarvis/ollama/status and header Engine/Model dropdowns for instant switching between Gemini and Ollama.",
+    targetFilePath: "src/App.tsx",
+    installCommand: "built-in (supports local Ollama at http://localhost:11434)",
+    codePatch: "// Active in Jarvis: server.ts (/api/jarvis/ollama/status) + header dropdowns",
+    skillName: "Gemini / Ollama Switcher",
+    triggerPhrase: "check ollama",
+    sources: [],
+    createdAt: 1735053000000,
+  },
+];
+
+export function mergeBuiltInPackageUpdates(saved: PackageUpdateResult[]): PackageUpdateResult[] {
+  const existingIds = new Set(saved.map((item) => item.id));
+  const missingBuiltIns = INITIAL_PACKAGE_UPDATES.filter((b) => !existingIds.has(b.id));
+  return [...saved, ...missingBuiltIns];
+}
 export const INITIAL_RECIPES: CookingRecipe[] = [];
 export const INITIAL_BOOKINGS: BookingItem[] = [];
 export const INITIAL_VIDEO_SUMMARIES: VideoSummaryResult[] = [];
@@ -63,10 +130,11 @@ export const DEFAULT_PREFERENCES: JarvisPreferences = {
   handsFree: false,
   voiceURI: "",
   speechRate: 1.0,
-  speechPitch: 1.05,
+  speechPitch: 1.08,
   defaultMarketplace: "amazon.in",
   iosPhoneNumber: "",
   aiProvider: "gemini",
+  geminiModel: "gemini-3.5-flash-lite",
   ollamaUrl: "http://localhost:11434",
   ollamaModel: "llama3.2",
 };
@@ -196,9 +264,12 @@ export const ABILITIES_OVERVIEW: string[] = [
   "Jobs Search & Cursor Auto-Apply Script helper (generates safe local Python mouse/keyboard script + tracks applications)",
   "Windows Apps launchers & Local Python Companion (openWakeWord 'Hey Jarvis', CPU/RAM/GPU monitor, Windows brightness/volume scripts from Ollama_Friday_ai)",
   "Tamil Nadu Land Legal Brain (Patta, Chitta, EC, Sale Deed, DTCP/CMDA with online research & YouTube guides)",
-  "Camera object scanner, Doctor health tips with YouTube videos, Live weather, Low-cost Amazon search, Local mail reader & iOS briefing calls",
+  "Camera object scanner + Full-Screen End-to-End Vision Analyzer (sees your entire screen, open apps, tabs & running tasks) + Precision Finger Air Mouse (One-Euro stabilized across tabs & Windows jarvis_hand_mouse.py)",
+  "Doctor health tips with YouTube videos, Live weather, Low-cost Amazon search, Local mail reader & iOS briefing calls",
   "Close Buddy mode for motivation quotes, short love stories & caring suggestions",
-  "Local Ollama support when running Jarvis in VS Code on your laptop",
+  "OpenUltron Security Shield: masks accidental API keys/tokens before AI calls + scans pasted code & links offline",
+  "Zero-Quota Offline Utilities (OpenUltron tools): instant unit & TN land (cent/ground/acre/sqft) converter, SHA-256, Base64, JSON validator & word count",
+  "Top-bar AI Engine & Model Switcher: switch instantly between Gemini (3.5-flash-lite / helium / 4-hydrogen) and Local Ollama models right from the top header",
 ];
 
 export const DEFAULT_QUICK_COMMANDS: QuickCommand[] = [

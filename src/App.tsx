@@ -15,6 +15,9 @@ import { TranslatorView } from "./components/TranslatorView";
 import { LandBrainView } from "./components/LandBrainView";
 import { WindowsAppsView } from "./components/WindowsAppsView";
 import { CameraView } from "./components/CameraView";
+import type { CameraTabMode } from "./components/CameraView";
+import { AirMouseOverlay } from "./components/AirMouseOverlay";
+import { useAirMouse } from "./hooks/useAirMouse";
 import { HealthView } from "./components/HealthView";
 import { JobsView } from "./components/JobsView";
 import { CodeStudioView } from "./components/CodeStudioView";
@@ -25,6 +28,8 @@ import { TimersView } from "./components/TimersView";
 import { SettingsView } from "./components/SettingsView";
 import { playTimerChime } from "./lib/audio";
 import { evaluateExpression } from "./lib/math";
+import { redactSensitiveText } from "./lib/privacy";
+import { tryRunLocalUltronUtility } from "./lib/ultronTools";
 import {
   ABILITIES_OVERVIEW,
   buildAmazonSearchUrl,
@@ -50,25 +55,33 @@ import {
   INITIAL_RESEARCH_REPORTS,
   loadFromStorage,
   loadTimers,
+  mergeBuiltInPackageUpdates,
   sanitizePhoneForTel,
   saveToStorage,
   STORAGE_KEYS,
 } from "./lib/storage";
 import {
+  createAudioFallbackRecorder,
   createVoiceRecognizer,
+  isCurrentlySpeaking,
+  isMediaRecorderSupported,
   isSpeechRecognitionSupported,
   speakText,
   stopSpeaking,
+  unlockVoicePlayback,
 } from "./lib/voice";
+import type { VoiceRecognizerHandle } from "./lib/voice";
 import { SUPPORTED_LANGUAGES } from "./types/jarvis";
 import type {
   AgentCardPayload,
+  AIProvider,
   BookingCategory,
   BookingItem,
   BookingStatus,
   ContactItem,
   CookingRecipe,
   CustomSkill,
+  GeminiTextModel,
   JarvisPreferences,
   JarvisSnapshot,
   JobApplication,
@@ -81,8 +94,10 @@ import type {
   Priority,
   ProfessorLesson,
   ProfessorLevel,
+  ScreenAnalysisResult,
   SupportedLang,
   TaskItem,
+  ThinkingLevel,
   TimerItem,
   TranslationRecord,
   VideoSummaryResult,
@@ -193,7 +208,9 @@ export default function App() {
     return Array.isArray(saved) && saved.length > 0 ? saved : INITIAL_PROFESSOR_LESSONS;
   });
   const [packageUpdates, setPackageUpdates] = useState<PackageUpdateResult[]>(() =>
-    loadFromStorage<PackageUpdateResult[]>(STORAGE_KEYS.packageBrain, INITIAL_PACKAGE_UPDATES)
+    mergeBuiltInPackageUpdates(
+      loadFromStorage<PackageUpdateResult[]>(STORAGE_KEYS.packageBrain, INITIAL_PACKAGE_UPDATES)
+    )
   );
   const [recipes, setRecipes] = useState<CookingRecipe[]>(() =>
     loadFromStorage<CookingRecipe[]>(STORAGE_KEYS.recipes, INITIAL_RECIPES)
@@ -214,20 +231,34 @@ export default function App() {
     loadFromStorage<string[]>(STORAGE_KEYS.favoriteQuotes, [])
   );
   const [timers, setTimers] = useState<TimerItem[]>(() => loadTimers());
-  const [preferences, setPreferences] = useState<JarvisPreferences>(() => ({
-    ...DEFAULT_PREFERENCES,
-    ...loadFromStorage<Partial<JarvisPreferences>>(STORAGE_KEYS.preferences, {}),
-  }));
+  const [preferences, setPreferences] = useState<JarvisPreferences>(() => {
+    const raw = loadFromStorage<Partial<JarvisPreferences>>(STORAGE_KEYS.preferences, {});
+    const aiProvider: AIProvider = raw.aiProvider === "ollama" ? "ollama" : "gemini";
+    const geminiModel: GeminiTextModel =
+      raw.geminiModel === "gemini-helium" || raw.geminiModel === "gemini-4-hydrogen"
+        ? raw.geminiModel
+        : "gemini-3.5-flash-lite";
+    return {
+      ...DEFAULT_PREFERENCES,
+      ...raw,
+      aiProvider,
+      geminiModel,
+    };
+  });
   const [mailDraft, setMailDraft] = useState<LocalEmailDraft>(() =>
     loadFromStorage<LocalEmailDraft>(STORAGE_KEYS.mailDraft, EMPTY_MAIL_DRAFT)
   );
 
   const [activeView, setActiveView] = useState<ViewId>("voice");
+  const [cameraMode, setCameraMode] = useState<CameraTabMode>("scanner");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const airMouse = useAirMouse();
 
   // Voice-only single-turn live state (no chat transcript)
   const [voicePhase, setVoicePhase] = useState<VoicePhase>("idle");
   const [isListening, setIsListening] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
+  const [micMode, setMicMode] = useState<"auto" | "hd">("auto");
   const [lastSpokenInput, setLastSpokenInput] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [spokenReply, setSpokenReply] = useState("");
@@ -236,10 +267,18 @@ export default function App() {
   const [activeCard, setActiveCard] = useState<AgentCardPayload | null>(null);
   const [timerToast, setTimerToast] = useState<string | null>(null);
 
-  const recognizerRef = useRef<{ start: () => void; stop: () => void } | null>(null);
+  const recognizerRef = useRef<VoiceRecognizerHandle | null>(null);
+  const turnAbortRef = useRef<AbortController | null>(null);
   const isBusyRef = useRef(false);
+  const isListeningRef = useRef(false);
   const userInterruptedRef = useRef(false);
-  const speechSupported = useMemo(() => isSpeechRecognitionSupported(), []);
+  const greetingStatusRef = useRef<"pending" | "played" | "cancelled">("pending");
+  const activeViewRef = useRef<ViewId>("voice");
+  const micModeRef = useRef<"auto" | "hd">("auto");
+  const speechSupported = useMemo(
+    () => isSpeechRecognitionSupported() || isMediaRecorderSupported(),
+    []
+  );
 
   // Fresh state refs for async tool execution
   const tasksRef = useRef(tasks);
@@ -257,6 +296,76 @@ export default function App() {
   const prefsRef = useRef(preferences);
   const mailDraftRef = useRef(mailDraft);
   const greetedOnceRef = useRef(false);
+
+  const [installedPackages, setInstalledPackages] = useState<{
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+    recentUpdates: Array<{ name: string; version: string; feature: string }>;
+    summaryText: string;
+  }>({
+    dependencies: {},
+    devDependencies: {},
+    recentUpdates: [],
+    summaryText: "",
+  });
+  const installedPackagesRef = useRef(installedPackages);
+  const [ollamaModels, setOllamaModels] = useState<string[]>([
+    "qwen3:8b",
+    "llama3.2",
+    "mistral",
+    "gemma3",
+  ]);
+  const [ollamaReachable, setOllamaReachable] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    installedPackagesRef.current = installedPackages;
+  }, [installedPackages]);
+
+  useEffect(() => {
+    fetch("/api/jarvis/packages")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data === "object" && data.dependencies) {
+          setInstalledPackages({
+            dependencies: data.dependencies || {},
+            devDependencies: data.devDependencies || {},
+            recentUpdates: Array.isArray(data.recentUpdates) ? data.recentUpdates : [],
+            summaryText: typeof data.summaryText === "string" ? data.summaryText : "",
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore transient fetch errors
+      });
+  }, []);
+
+  useEffect(() => {
+    if (preferences.aiProvider !== "ollama") {
+      setOllamaReachable(null);
+      return;
+    }
+    fetch("/api/jarvis/ollama/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ollamaUrl: preferences.ollamaUrl }),
+    })
+      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        if (ok && d?.ok) {
+          setOllamaReachable(true);
+          const found = Array.isArray(d.models) ? d.models.filter(Boolean) : [];
+          if (found.length > 0) {
+            setOllamaModels((prev) => Array.from(new Set([...found, ...prev])));
+            if (!found.includes(prefsRef.current.ollamaModel)) {
+              setPreferences((prev) => ({ ...prev, ollamaModel: found[0] }));
+            }
+          }
+        } else {
+          setOllamaReachable(false);
+        }
+      })
+      .catch(() => setOllamaReachable(false));
+  }, [preferences.aiProvider, preferences.ollamaUrl]);
 
   useEffect(() => {
     tasksRef.current = tasks;
@@ -447,7 +556,30 @@ export default function App() {
       : `Hi ${user}! Welcome back. I am right here and ready whenever you want to talk.`;
   }, []);
 
+  useEffect(() => {
+    activeViewRef.current = activeView;
+  }, [activeView]);
+
+  useEffect(() => {
+    isListeningRef.current = isListening;
+  }, [isListening]);
+
+  useEffect(() => {
+    micModeRef.current = micMode;
+  }, [micMode]);
+
+  // Cleanup any active microphone/audio/fetch when unmounting
+  useEffect(() => {
+    return () => {
+      recognizerRef.current?.abort();
+      turnAbortRef.current?.abort();
+      stopSpeaking();
+    };
+  }, []);
+
   const speakWithPrefs = useCallback((text: string, overrideLang?: SupportedLang) => {
+    greetingStatusRef.current = "cancelled";
+    unlockVoicePlayback();
     speakText(text, {
       voiceURI: prefsRef.current.voiceURI,
       lang: overrideLang || prefsRef.current.language,
@@ -458,23 +590,41 @@ export default function App() {
     });
   }, []);
 
-  // Greet Sudharsan automatically on every open or refresh
+  // Greet Sudharsan automatically on every open or refresh without hijacking button clicks
   useEffect(() => {
     if (greetedOnceRef.current) return;
     greetedOnceRef.current = true;
-    if (!prefsRef.current.greetOnOpen || !prefsRef.current.speakReplies) return;
+    if (!prefsRef.current.greetOnOpen || !prefsRef.current.speakReplies) {
+      greetingStatusRef.current = "cancelled";
+      return;
+    }
 
-    const greeting = buildGreetingText();
-    const timerId = setTimeout(() => {
-      speakWithPrefs(greeting);
-    }, 550);
+    const playGreeting = () => {
+      if (greetingStatusRef.current !== "pending") return;
+      if (isListeningRef.current || isBusyRef.current || isCurrentlySpeaking()) return;
+      greetingStatusRef.current = "played";
+      speakText(buildGreetingText(), {
+        voiceURI: prefsRef.current.voiceURI,
+        lang: prefsRef.current.language,
+        rate: prefsRef.current.speechRate,
+        pitch: prefsRef.current.speechPitch,
+        onStart: () => setVoicePhase("speaking"),
+        onEnd: () => setVoicePhase("idle"),
+      });
+    };
 
-    // Fallback: if browser autoplay blocks initial unmuted speech, play on first user gesture
-    const onFirstGesture = () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window && !window.speechSynthesis.speaking) {
-        speakWithPrefs(buildGreetingText());
+    const timerId = setTimeout(playGreeting, 600);
+
+    // Only retry on passive background tap if autoplay blocked initial greeting (never hijack buttons/orb)
+    const onFirstGesture = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("button, a, input, textarea, select")) {
+        greetingStatusRef.current = "cancelled";
+        return;
       }
-      window.removeEventListener("pointerdown", onFirstGesture);
+      if (greetingStatusRef.current === "pending" && !isCurrentlySpeaking() && !isListeningRef.current) {
+        playGreeting();
+      }
     };
     window.addEventListener("pointerdown", onFirstGesture, { once: true });
 
@@ -482,7 +632,7 @@ export default function App() {
       clearTimeout(timerId);
       window.removeEventListener("pointerdown", onFirstGesture);
     };
-  }, [buildGreetingText, speakWithPrefs]);
+  }, [buildGreetingText]);
 
   useEffect(() => {
     if (!timerToast) return;
@@ -641,59 +791,34 @@ export default function App() {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "local time";
     const openTasks = tasksRef.current
       .filter((t) => !t.completed)
-      .slice(0, 12)
+      .slice(0, 8)
       .map((t) => `- [${t.priority}] ${t.title}`)
       .join("\n");
     const savedContacts = contactsRef.current
-      .slice(0, 20)
-      .map((c) => `- ${c.name}: ${c.phone}${c.relationship ? ` (${c.relationship})` : ""}`)
-      .join("\n");
-    const brainTopics = landBrainRef.current
-      .slice(0, 8)
-      .map((b) => `- ${b.topic}: ${b.summary.slice(0, 140)}`)
+      .slice(0, 12)
+      .map((c) => `- ${c.name}: ${c.phone}`)
       .join("\n");
     const packageTopics = packageUpdatesRef.current
-      .slice(0, 10)
-      .map((u) => `- ${u.topic}: ${u.knowledgeNote.slice(0, 160)}`)
+      .slice(0, 5)
+      .map((u) => `- ${u.topic}`)
       .join("\n");
     const hasDraftMail = Boolean(mailDraftRef.current.body.trim());
     const langInfo = SUPPORTED_LANGUAGES.find((l) => l.code === p.language) || SUPPORTED_LANGUAGES[0];
 
     return [
-      `You are ${p.assistantName || "Jarvis"}, a warm, caring, intelligent female personal voice AI assistant and close buddy to ${p.userName.trim() || "Sudharsan"}.`,
-      `Always respond naturally in ${langInfo.label} (${langInfo.nativeLabel}) unless the user explicitly asks to translate or switch languages.`,
-      "This is a VOICE-ONLY interface (there is no chat box). Keep spoken replies crisp, warm, and concise (2 to 4 clear sentences max) without markdown formatting, tables, or raw URLs.",
-      "Be supportive like a loyal best friend: you can offer motivation quotes, short original love stories, and practical suggestions whenever asked.",
-      "Always use Google Search grounding for real-time factual questions like current weather/climate, badminton rules, Tamil Nadu land legal documentation, or low-cost Amazon product searches.",
-      `When the user asks what you can do or asks about your abilities/features: give a warm, clear spoken overview of your abilities and ALWAYS call show_info_card with category 'Abilities', title 'What Jarvis can do', and concise highlights covering voice in 5 languages, Translator, Video Summarizer (all 5 languages), Live Gold & Finance (real-time XAU/XAG/INR), Cooking Intel, Personal Booking Hub (Rapido/movies/travel/food), Professor (Python/Power BI/SQL), Package Self-Updater & Code Studio, Jobs & Cursor Auto-Apply script, Windows Apps automation, TN Land Legal Brain, Camera scanner, Health & YouTube, Weather, Amazon search, Local mail reader, iOS briefing calls, Close Buddy, and Local Ollama.`,
-      "When the user asks for cooking recipes, dishes, South Indian/Tamil meals, or what to cook with ingredients: ALWAYS call get_cooking_recipe with ingredients, steps, chef tips, and cook time.",
-      "When the user asks for live gold rate, India gold rate (Chennai, Mumbai, Delhi, Bengaluru, Hyderabad), silver price, sovereign price, USD to INR, or finance market prices: ALWAYS call get_gold_price so live API rates appear immediately.",
-      "When the user asks for today's news, breaking headlines, India/Tamil Nadu news, or latest updates: ALWAYS call get_today_news so live headlines load cleanly.",
-      "When the user asks to book a Rapido auto, Uber/Ola ride, movie tickets (BookMyShow), train/bus/flight (IRCTC/RedBus), or food delivery (Swiggy/Zomato): honestly note that OTP/UPI confirmation happens in the official app, and ALWAYS call prepare_booking to create launch links, save a booking record, and add a task.",
-      "When the user asks to summarize a video they want to share or paste a video link: ALWAYS call summarize_video to open the 5-language Video Summarizer.",
-      "When the user says 'update your package', asks you to learn/upgrade a missing capability, or teaches you something new you didn't know: ALWAYS call update_package so the researched knowledge is saved permanently into your local brain and a downloadable VS Code patch file (+ optional npm install command) is prepared.",
-      "When the user asks you to teach them or act as their professor (especially Python, Power BI, SQL, or any custom learning topic): ALWAYS call teach_lesson with a clear explanation, runnable code/DAX/SQL example, steps, practice task, and quick quiz.",
-      `When the user asks to study, research, or explain Tamil Nadu land legal documentation (Patta, Chitta, EC, Sale Deed, DTCP/CMDA, FMB, registration): ALWAYS call study_tn_land so it saves permanently into the local TN Land Brain.`,
-      "When the user asks to open or automate a Windows laptop application (like WhatsApp -> go to chat -> search Mom -> message hi mom where are you, VS Code, Spotify, YouTube, Settings): ALWAYS call plan_windows_action with ordered steps, a launchUrl if applicable, and a safe PowerShell or Python script.",
-      `When the user asks for weather or climate: search live weather for their city (or infer from timezone ${tz} if unspecified) and ALWAYS call get_weather to show the live weather card.`,
-      `When the user asks to search affordable, cheap, or low-cost items (like shirts) on Amazon: ALWAYS call search_amazon using default marketplace '${p.defaultMarketplace}' so the price-sorted Amazon search card opens.`,
-      "When the user asks to identify what is in front of their camera: ALWAYS call identify_camera_object to open the live camera scanner.",
-      "When the user asks for health tips, doctor advice, wellness guidance, or health YouTube videos: ALWAYS call get_health_tips with concise practical tips, a spoken summary, when to see a doctor, and 3 trustworthy YouTube video suggestions.",
-      "When the user asks to search jobs, hiring openings, cursor auto-apply, or apply links: ALWAYS call search_jobs with role, location, experience if mentioned, and a concise spoken summary.",
-      "When the user asks to translate between English, Tamil, Malayalam, Kannada, and Hindi: translate warmly directly OR call open_view with view 'translator'.",
-      "When the user asks to update your code, build code line by line, or add a new custom skill: call open_view with view 'code'.",
-      "When the user asks about rules, guides, or structured facts (such as badminton rules): ALWAYS call show_info_card with 4 to 6 crisp accurate highlights alongside your concise spoken summary.",
-      "When the user asks to make a phone call or call their iPhone with pending tasks briefing: ALWAYS call make_phone_call (set includePendingBriefing: true when asking for pending works briefing).",
-      `When the user asks to read emails/mail: Gmail is NOT connected. Local Mail Reader currently has an email loaded: ${hasDraftMail ? "YES" : "NO"}. ALWAYS call read_mail.`,
+      `You are ${p.assistantName || "Jarvis"}, a warm, caring female personal voice AI assistant and close buddy to ${p.userName.trim() || "Sudharsan"}.`,
+      `Respond naturally in ${langInfo.label} (${langInfo.nativeLabel}) unless asked to translate.`,
+      "VOICE-ONLY interface: keep replies crisp and conversational (2 to 4 clear sentences) with no markdown tables or raw URLs.",
+      `Use the appropriate tool whenever an action or card helps (weather -> get_weather, gold/silver -> get_gold_price, news -> get_today_news, recipes -> get_cooking_recipe, Amazon -> search_amazon using '${p.defaultMarketplace}', jobs -> search_jobs, TN land legal -> study_tn_land, health -> get_health_tips, bookings -> prepare_booking, teaching -> teach_lesson, Windows script -> plan_windows_action, tasks/notes/timers/calc/theme/call/mail/camera/video/package/info_card).`,
+      `Local email draft loaded: ${hasDraftMail ? "YES" : "NO"}.`,
       p.customInstructions.trim()
-        ? `User custom instructions: ${p.customInstructions.trim()}`
+        ? `User instructions: ${p.customInstructions.trim()}`
         : "",
-      `Current local time: ${now.toLocaleString()} (${tz}).`,
-      openTasks ? `Open local tasks:\n${openTasks}` : "Open local tasks: none.",
-      savedContacts ? `Saved contacts:\n${savedContacts}` : "Saved contacts: none yet.",
-      p.iosPhoneNumber ? `User's iPhone number: ${p.iosPhoneNumber}` : "",
-      brainTopics ? `TN Land Legal Brain topics already stored locally:\n${brainTopics}` : "",
-      packageTopics ? `Learned Package Brain topics saved by user:\n${packageTopics}` : "",
+      `Time: ${now.toLocaleString()} (${tz}).`,
+      openTasks ? `Open tasks:\n${openTasks}` : "",
+      savedContacts ? `Contacts:\n${savedContacts}` : "",
+      p.iosPhoneNumber ? `iPhone: ${p.iosPhoneNumber}` : "",
+      packageTopics ? `Package updates:\n${packageTopics}` : "",
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -773,11 +898,21 @@ export default function App() {
             return { ok: true, appName: plan.appName, stepsCount: plan.steps.length };
           }
           case "identify_camera_object": {
+            setCameraMode("scanner");
             setActiveView("camera");
             return {
               ok: true,
               openedCamera: true,
               note: "Opened the live camera scanner. Ask the user to tap Identify object or upload a photo.",
+            };
+          }
+          case "analyze_full_screen": {
+            setCameraMode("screen");
+            setActiveView("camera");
+            return {
+              ok: true,
+              openedScreenVision: true,
+              note: "Opened Full Screen Vision Analyzer. Ask the user to tap Share Full Screen or press Ctrl+V to paste a screenshot.",
             };
           }
           case "get_health_tips": {
@@ -1322,30 +1457,125 @@ export default function App() {
     [addTask, buildPendingBriefingText, saveNote, startTimer, handleUpdatePreferences]
   );
 
-  // Trigger voice listening session
+  // Trigger voice listening session (Web Speech continuous + seamless HD Audio VAD fallback)
   const startListening = useCallback(
     (onFinalCommand: (text: string) => void) => {
+      greetingStatusRef.current = "cancelled";
       setVoiceError(null);
+      setReplyError(null);
+      setAudioLevel(0);
+      setInterimTranscript("");
       stopSpeaking();
+      recognizerRef.current?.abort();
+      recognizerRef.current = null;
       userInterruptedRef.current = false;
 
+      const lang = prefsRef.current.language;
+      let submitted = false;
+
+      const submitOnce = (raw: string) => {
+        const clean = raw.trim();
+        if (!clean || submitted) return;
+        submitted = true;
+        onFinalCommand(clean);
+      };
+
+      const startAudioFallback = () => {
+        const fallback = createAudioFallbackRecorder({
+          lang,
+          onStatus: (msg) => setInterimTranscript(msg),
+          onAudioLevel: (lvl) => setAudioLevel(lvl),
+          onTranscript: (text) => {
+            setInterimTranscript(text);
+            submitOnce(text);
+          },
+          onError: (msg) => {
+            setVoiceError(msg);
+          },
+          onEnd: () => {
+            recognizerRef.current = null;
+            setIsListening(false);
+            setAudioLevel(0);
+            setInterimTranscript("");
+            setVoicePhase((prev) => (prev === "listening" ? "idle" : prev));
+          },
+        });
+        if (!fallback) {
+          setIsListening(false);
+          setAudioLevel(0);
+          setVoicePhase("idle");
+          setVoiceError("Voice input is not supported in this browser. Try Chrome or Edge.");
+          return;
+        }
+        recognizerRef.current = fallback;
+        setVoiceError(null);
+        setInterimTranscript("Listening... speak now (auto-stops when done)");
+        setIsListening(true);
+        setVoicePhase("listening");
+        fallback.start();
+      };
+
+      // If user explicitly chose HD Audio mode, or SpeechRecognition isn't present, use direct mic + Gemini
+      if (micModeRef.current === "hd") {
+        startAudioFallback();
+        return;
+      }
+
       let latestTranscript = "";
+      let shouldFallback = false;
+      const startedAt = Date.now();
+
       const rec = createVoiceRecognizer({
-        lang: prefsRef.current.language,
+        lang,
+        silenceMs: 1700,
         onTranscript: (text) => {
           latestTranscript = text;
           setInterimTranscript(text);
         },
-        onError: (msg) => {
+        onError: (msg, code) => {
+          if (
+            (code === "language-not-supported" ||
+              code === "network" ||
+              code === "service-not-allowed" ||
+              code === "audio-capture") &&
+            isMediaRecorderSupported()
+          ) {
+            shouldFallback = true;
+            return;
+          }
+          if (code === "no-speech" && isMediaRecorderSupported() && !latestTranscript.trim()) {
+            shouldFallback = true;
+            return;
+          }
           setVoiceError(msg);
-          setIsListening(false);
-          setVoicePhase("idle");
+          if (code !== "no-speech") {
+            setIsListening(false);
+            setVoicePhase("idle");
+          }
         },
-        onEnd: () => {
+        onEnd: (finalCaptured) => {
+          recognizerRef.current = null;
+          const elapsed = Date.now() - startedAt;
+          const hasText = Boolean((finalCaptured || latestTranscript).trim());
+
+          // Auto-switch to direct mic recording if Web Speech exited fast/empty or hit a service glitch
+          if (
+            !hasText &&
+            !userInterruptedRef.current &&
+            isMediaRecorderSupported() &&
+            (shouldFallback || elapsed < 1400)
+          ) {
+            shouldFallback = false;
+            startAudioFallback();
+            return;
+          }
+
           setIsListening(false);
+          setAudioLevel(0);
           setInterimTranscript("");
-          if (latestTranscript.trim()) {
-            onFinalCommand(latestTranscript.trim());
+          const finalText = (finalCaptured || latestTranscript).trim();
+          if (finalText && !userInterruptedRef.current) {
+            submitOnce(finalText);
           } else {
             setVoicePhase((prev) => (prev === "listening" ? "idle" : prev));
           }
@@ -1353,7 +1583,7 @@ export default function App() {
       });
 
       if (!rec) {
-        setVoiceError("Voice input is not supported in this browser.");
+        startAudioFallback();
         return;
       }
 
@@ -1361,11 +1591,20 @@ export default function App() {
       try {
         setIsListening(true);
         setVoicePhase("listening");
-        rec.start();
+        // Small 110ms yield after stopSpeaking() avoids Windows/Bluetooth audio focus lock
+        setTimeout(() => {
+          if (recognizerRef.current === rec && !userInterruptedRef.current) {
+            try {
+              rec.start();
+            } catch {
+              recognizerRef.current = null;
+              startAudioFallback();
+            }
+          }
+        }, 110);
       } catch {
-        setIsListening(false);
-        setVoicePhase("idle");
-        setVoiceError("Could not start microphone listening.");
+        recognizerRef.current = null;
+        startAudioFallback();
       }
     },
     []
@@ -1417,13 +1656,312 @@ export default function App() {
     }
   }, [speakWithPrefs]);
 
+  const summarizeToolForVoice = useCallback(
+    (name: string, args: Record<string, unknown>, result: Record<string, unknown>): string => {
+      if (typeof args.summary === "string" && args.summary.trim()) {
+        return args.summary.trim();
+      }
+      if (result.ok === false && typeof result.error === "string") {
+        return result.error;
+      }
+      switch (name) {
+        case "show_info_card": {
+          const title = String(args.title || "Details").trim();
+          const highlights = Array.isArray(args.highlights)
+            ? args.highlights.map((h) => String(h).trim()).filter(Boolean).slice(0, 3)
+            : [];
+          return highlights.length > 0
+            ? `Here is ${title}: ${highlights.join(". ")}.`
+            : `Displayed ${title} on your screen.`;
+        }
+        case "add_task":
+          return `Added task: ${String(args.title || "new task").trim()}.`;
+        case "complete_task":
+          return `Updated task: ${String(result.updated || args.query || "task").trim()}.`;
+        case "delete_task":
+          return `Removed task: ${String(result.deleted || args.query || "task").trim()}.`;
+        case "save_note":
+          return `Saved note: ${String(args.title || "your note").trim()}.`;
+        case "set_timer":
+          return `Timer started for ${String(args.label || "your reminder").trim()}.`;
+        case "calculate":
+          return `The result is ${String(result.formatted ?? result.result ?? "ready")}.`;
+        case "set_theme":
+          return `Switched to ${String(args.theme || "dark")} mode.`;
+        case "make_phone_call":
+          return typeof result.briefingText === "string" && result.briefingText.trim()
+            ? result.briefingText.trim()
+            : `Call card ready for ${String(result.recipient || args.recipient || "your contact")}.`;
+        case "get_gold_price":
+          return "Showing live gold, silver, and India city rates now.";
+        case "get_today_news":
+          return `Fetching today's ${String(args.category || "India")} news headlines.`;
+        case "prepare_booking":
+          return `Prepared your ${String(args.provider || "")} ${String(args.title || "booking")} card.`;
+        case "open_view":
+          return `Opened ${String(args.view || "that section")}.`;
+        case "identify_camera_object":
+          return "Opened the live camera scanner. Tap Identify object or upload a photo.";
+        case "analyze_full_screen":
+          return "Opened Full Screen Vision Analyzer. Share your screen or paste a screenshot so I can inspect everything open and running.";
+        case "summarize_video":
+          return "Opened the video summarizer for you.";
+        default:
+          return "Done.";
+      }
+    },
+    []
+  );
+
   const runVoiceAgent = useCallback(
     async (spokenText: string) => {
       const text = spokenText.trim();
       if (!text || isBusyRef.current) return;
 
-      // Instant local custom skill match (self-update skills)
+      unlockVoicePlayback();
       const lower = text.toLowerCase();
+
+      // Instant local greeting fast-path (0ms response, zero quota cost)
+      const normalizedGreeting = lower.replace(/[^\p{L}\p{N}\s]/gu, "").trim();
+      const isSimpleGreeting =
+        /^(hi|hey|hello|heyy|hai|hii|hey hi|hi jarvis|hey jarvis|hello jarvis|hey hi jarvis|hi buddy|good morning|good afternoon|good evening|vanakkam|வணக்கம்|namaste|नमस्ते|namaskaram|നമസ്കാരം|namaskara|ನಮಸ್ಕಾರ)(\s+(jarvis|friday|buddy))?$/i.test(
+          normalizedGreeting
+        );
+      if (isSimpleGreeting) {
+        const reply = buildGreetingText();
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(reply);
+        if (prefsRef.current.speakReplies) {
+          speakWithPrefs(reply);
+        }
+        return;
+      }
+
+      // Instant local abilities fast-path (prevents slow Round 2 stalls & speaks immediately)
+      const asksAbilities =
+        /\b(what can you do|what you can do|abilities|your skills|features|help me with|what.*able to do|ask you can able to do|task.*can you|can you do)\b/i.test(
+          lower
+        ) && !/\b(add|create|delete|remove|complete|finish|calculate|weather|gold|silver|news|recipe|book|rapido|amazon|call)\b/i.test(lower);
+      if (asksAbilities) {
+        const name = prefsRef.current.userName.trim() || "Sudharsan";
+        const abilitiesSpeech = `Hi ${name}, I can talk and translate in 5 languages, read today's news, summarize videos, check live gold and silver rates, suggest cooking recipes, prepare Rapido or travel bookings, teach Python, Power BI, and SQL, guide Tamil Nadu land records, convert units or land cents offline, scan snippets for leaked secrets, scan with your camera, check weather and jobs, and track your tasks.`;
+        const alsoAsksTasks = /\b(pending|my tasks?|tasks?)\b/i.test(lower);
+        const fullReply = alsoAsksTasks
+          ? `${abilitiesSpeech} ${buildPendingBriefingText()}`
+          : abilitiesSpeech;
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(fullReply);
+        setActiveCard({
+          kind: "info",
+          title: "What Jarvis can do",
+          category: "Abilities",
+          highlights: ABILITIES_OVERVIEW,
+          summary: "",
+          sources: [],
+        });
+        if (prefsRef.current.speakReplies) {
+          userInterruptedRef.current = false;
+          speakWithPrefs(fullReply);
+        }
+        return;
+      }
+
+      // Instant local pending tasks fast-path (0ms response, zero quota cost)
+      if (/^(what are (my )?)?(pending|open) (tasks?|works?)$/i.test(normalizedGreeting) || /\b(pending tasks?|pending works?)\b/i.test(lower)) {
+        const reply = buildPendingBriefingText();
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(reply);
+        if (prefsRef.current.speakReplies) {
+          speakWithPrefs(reply);
+        }
+        return;
+      }
+
+      // Instant local time/date fast-path
+      if (/^(what('s| is) the )?(time|current time|date|today'?s date)(\s+now)?$/i.test(normalizedGreeting)) {
+        const now = new Date();
+        const reply = `It is ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} on ${now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}.`;
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(reply);
+        if (prefsRef.current.speakReplies) {
+          speakWithPrefs(reply);
+        }
+        return;
+      }
+
+      // Instant local theme toggle (zero API quota)
+      const themeMatch = normalizedGreeting.match(/^(?:switch to |turn on |set )?(dark|light)(?: mode| theme)?$/i);
+      if (themeMatch) {
+        const nextTheme = themeMatch[1].toLowerCase() === "light" ? "light" : "dark";
+        handleUpdatePreferences({ theme: nextTheme });
+        const reply = `Switched to ${nextTheme} mode.`;
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(reply);
+        if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+        return;
+      }
+
+      // Instant local add-task shortcut (zero API quota)
+      const addTaskMatch = text.match(/^(?:add(?: a)? task(?: to)?|remind me to)\s+(.+)$/i);
+      if (addTaskMatch && addTaskMatch[1].trim().length >= 2) {
+        const title = addTaskMatch[1].trim();
+        const created = addTask(title, "medium");
+        const reply = `Added task: ${created.title}.`;
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(reply);
+        setActiveCard({
+          kind: "action",
+          title: "Task added",
+          detail: created.title,
+          navigateTo: "tasks",
+        });
+        if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+        return;
+      }
+
+      // Instant local navigation shortcut (zero API quota)
+      const navMatch = normalizedGreeting.match(
+        /^(?:open|go to|show)\s+(?:my\s+)?(voice|professor|research|news|cooking|finance|gold|bookings?|video|buddy|translator|land|windows|camera|screen|airmouse|air mouse|health|jobs|code|contacts|tasks?|notes?|timers?|settings)(?:\s+(?:page|tab|view|screen))?$/i
+      );
+      if (navMatch) {
+        const rawTarget = navMatch[1].toLowerCase();
+        if (rawTarget === "screen") {
+          setCameraMode("screen");
+          setActiveView("camera");
+          const reply = "Opened Full Screen Vision Analyzer.";
+          setLastSpokenInput(text);
+          setReplyError(null);
+          setVoiceError(null);
+          setSpokenReply(reply);
+          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+          return;
+        }
+        if (rawTarget === "airmouse" || rawTarget === "air mouse") {
+          setCameraMode("airmouse");
+          setActiveView("camera");
+          const reply = "Opened Finger Air Mouse.";
+          setLastSpokenInput(text);
+          setReplyError(null);
+          setVoiceError(null);
+          setSpokenReply(reply);
+          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+          return;
+        }
+        const mapView: Record<string, ViewId> = {
+          gold: "finance",
+          booking: "bookings",
+          bookings: "bookings",
+          task: "tasks",
+          tasks: "tasks",
+          note: "notes",
+          notes: "notes",
+          timer: "timers",
+          timers: "timers",
+        };
+        const target = (mapView[rawTarget] || rawTarget) as ViewId;
+        if (VALID_VIEWS.includes(target)) {
+          const reply = `Opening ${VIEW_TITLES[target]}.`;
+          setActiveView(target);
+          setLastSpokenInput(text);
+          setReplyError(null);
+          setVoiceError(null);
+          setSpokenReply(reply);
+          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+          return;
+        }
+      }
+
+      // Instant Full Screen Vision Analyzer shortcut (zero API quota)
+      if (
+        /\b(?:analy[sz]e|see|check|inspect|watch|look at|what(?:'s| is)\s+(?:open|opened|running)|what\s+(?:am i|i am|have i)\s+open(?:ed)?)\b.*\b(?:screen|full\s*screen|display|monitor|windows|tabs|computer)\b/i.test(
+          lower
+        )
+      ) {
+        setCameraMode("screen");
+        setActiveView("camera");
+        const reply =
+          "Opened Full Screen Vision Analyzer. Click Share Full Screen or paste a screenshot with Ctrl+V so I can see every opened app, tab, and running task.";
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(reply);
+        if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+        return;
+      }
+
+      // Instant local calculator shortcut (zero API quota)
+      const calcMatch = text.match(/^(?:calculate|what(?:'s| is))\s+([0-9+\-*/().%\s]+)$/i);
+      if (calcMatch) {
+        try {
+          const expr = calcMatch[1].trim();
+          if (/[+\-*/%]/.test(expr)) {
+            const evaluated = evaluateExpression(expr);
+            const reply = `${expr} equals ${evaluated.formatted}.`;
+            setActiveView("voice");
+            setLastSpokenInput(text);
+            setReplyError(null);
+            setVoiceError(null);
+            setSpokenReply(reply);
+            setActiveCard({
+              kind: "action",
+              title: "Calculation",
+              detail: `${expr} = ${evaluated.formatted}`,
+            });
+            if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+            return;
+          }
+        } catch {
+          // Fall through to normal agent if expression is ambiguous
+        }
+      }
+
+      // Instant live gold/silver rate shortcut via free no-key market proxy (zero Gemini quota)
+      if (/^(?:what(?:'s| is) (?:the )?)?(?:today(?:'s)? )?(?:live )?(?:gold|silver)(?: and silver)? (?:price|rate)(?: today)?$/i.test(normalizedGreeting)) {
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setVoicePhase("thinking");
+        try {
+          const liveRes = await fetch("/api/jarvis/finance/live");
+          const liveData = (await liveRes.json()) as LiveGoldSnapshot & { error?: string };
+          if (liveRes.ok && liveData.gold22kPerGramInr) {
+            const reply = `Live international gold spot converted to rupees is about ₹${Math.round(liveData.gold22kPerGramInr).toLocaleString("en-IN")} per gram for 22K and ₹${Math.round(liveData.gold24kPerGramInr).toLocaleString("en-IN")} per gram for 24K.`;
+            setSpokenReply(reply);
+            setActiveCard({
+              kind: "finance",
+              snapshot: liveData,
+              summary: reply,
+            });
+            if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+            else setVoicePhase("idle");
+            return;
+          }
+        } catch {
+          // Fall through to normal agent on transient error
+        } finally {
+          setVoicePhase((prev) => (prev === "thinking" ? "idle" : prev));
+        }
+      }
+
+      // Instant local custom skill match (self-update skills)
       const matchedSkill = skillsRef.current.find(
         (s) => s.enabled && s.triggerPhrase && lower.includes(s.triggerPhrase.toLowerCase())
       );
@@ -1432,10 +1970,128 @@ export default function App() {
         return;
       }
 
+      // Instant local Finger Tracking / Air Mouse fast-path (0ms, zero Gemini quota)
+      if (
+        /\b(finger\s*(?:track|tracking|mouse|movement|movements|control)|hand\s*(?:track|tracking|mouse|control)|air\s*mouse|gesture\s*(?:mouse|control)|track\s+my\s+finger|move\s+(?:the\s+)?mouse)\b/i.test(
+          lower
+        )
+      ) {
+        const wantsStop = /\b(stop|turn off|disable|close)\b/i.test(lower);
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        if (wantsStop) {
+          airMouse.stop();
+          const reply = "Stopped Finger Air Mouse.";
+          setSpokenReply(reply);
+          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+        } else {
+          setCameraMode("airmouse");
+          setActiveView("camera");
+          void airMouse.start();
+          const reply =
+            "Opened Finger Air Mouse! Point your index finger at the webcam to move the cursor and pinch your thumb and index finger to select options.";
+          setSpokenReply(reply);
+          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+        }
+        return;
+      }
+
+      // Instant local Package Updates & Installed Packages query fast-path (0ms, zero API quota)
+      const isAddPackageCommand = /^(?:please\s+)?(?:update|upgrade|install|add)\s+(?:your\s+)?package\s+(?:to|with|for)\b/i.test(lower);
+      const asksPackageUpdates =
+        !isAddPackageCommand &&
+        (/\b(what|which|list|show|tell|check|about|say)\b.*\b(packages?|package updates?|updating packages?|updated packages?|packages?\s+updated|dependencies|libraries)\b/i.test(lower) ||
+          /\b(updating packages?|updated packages?|packages?\s+updated|installed packages?|package updates?|what(?:'s| is| was| did you| have you) updated)\b/i.test(lower));
+      if (asksPackageUpdates) {
+        let pkgInfo = installedPackagesRef.current;
+        if (!Object.keys(pkgInfo.dependencies).length) {
+          try {
+            const pkgRes = await fetch("/api/jarvis/packages");
+            if (pkgRes.ok) {
+              const fresh = await pkgRes.json();
+              if (fresh && fresh.dependencies) {
+                pkgInfo = fresh;
+                setInstalledPackages(fresh);
+              }
+            }
+          } catch {
+            // Use local fallback list
+          }
+        }
+        const depsList = Object.entries(pkgInfo.dependencies || {}).map(
+          ([k, v]) => `${k} (${v})`
+        );
+        const updateHighlights = packageUpdatesRef.current
+          .slice(0, 8)
+          .map((u) => `${u.topic}: ${u.summary}`);
+        const highlights = [
+          ...(depsList.length > 0 ? [`Installed packages: ${depsList.join(", ")}`] : []),
+          ...updateHighlights,
+        ];
+        const namesCount = depsList.length || 9;
+        const reply = `I have ${namesCount} runtime packages active, including @mediapipe/tasks-vision for live Finger Air Mouse, @google/genai with fast routing and Indian girl voice, React 19, Vite, and Express. My latest updates also include the top Gemini and Ollama switcher plus OpenUltron security and offline tools.`;
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(reply);
+        setActiveCard({
+          kind: "info",
+          title: "Jarvis Packages & Recent Updates",
+          category: "Package Brain",
+          highlights:
+            highlights.length > 0
+              ? highlights
+              : [
+                  "Installed packages: @mediapipe/tasks-vision, @google/genai, lucide-react, react, react-dom, express, vite, dotenv",
+                  "Finger Air Mouse: 21-landmark webcam finger tracking & Windows jarvis_hand_mouse.py",
+                  "Fast Voice Routing & Indian Girl Neural Voice (Gemini Kore)",
+                  "Top-bar Gemini & Ollama engine/model switcher",
+                ],
+          summary: reply,
+          sources: [],
+        });
+        if (prefsRef.current.speakReplies) {
+          speakWithPrefs(reply);
+        }
+        return;
+      }
+
+      // Instant local OpenUltron-inspired utilities (unit/land converter, SHA-256, Base64, JSON, word count, safety scan — 0 API quota)
+      const ultronResult = await tryRunLocalUltronUtility(text);
+      if (ultronResult) {
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(ultronResult.spokenSummary);
+        setActiveCard({
+          kind: "info",
+          title: ultronResult.title,
+          category: ultronResult.category,
+          highlights: ultronResult.highlights,
+          summary: ultronResult.spokenSummary,
+          sources: [],
+        });
+        if (prefsRef.current.speakReplies) {
+          speakWithPrefs(ultronResult.spokenSummary);
+        }
+        return;
+      }
+
+      // Outbound Secret Redaction Shield (masks accidental API keys/tokens/cards before cloud AI calls)
+      const privacyCheck = redactSensitiveText(text);
+      const outboundText = privacyCheck.sanitized;
+
+      turnAbortRef.current?.abort();
+      const abortCtrl = new AbortController();
+      turnAbortRef.current = abortCtrl;
+
       isBusyRef.current = true;
       userInterruptedRef.current = false;
       setActiveView("voice");
-      setLastSpokenInput(text);
+      setLastSpokenInput(outboundText);
       setSpokenReply("");
       setReplyError(null);
       setVoiceError(null);
@@ -1446,29 +2102,67 @@ export default function App() {
         let currentInput: Array<Record<string, unknown>> = [
           {
             type: "user_input",
-            content: [{ type: "text", text }],
+            content: [{ type: "text", text: outboundText }],
           },
         ];
 
         const collectedSources = new Map<string, WebSource>();
+        const toolSpokenFallbacks: string[] = [];
         let finalOutput = "";
 
         for (let round = 0; round < 4; round++) {
-          const response = await fetch("/api/jarvis/turn", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              input: currentInput,
-              systemInstruction,
-              thinkingLevel: prefsRef.current.thinkingLevel,
-              aiProvider: prefsRef.current.aiProvider,
-              ollamaUrl: prefsRef.current.ollamaUrl,
-              ollamaModel: prefsRef.current.ollamaModel,
-            }),
-          });
+          const roundCtrl = new AbortController();
+          let roundTimedOut = false;
+          const onOuterAbort = () => roundCtrl.abort();
+          abortCtrl.signal.addEventListener("abort", onOuterAbort, { once: true });
+          const roundTimeoutMs = round === 0 ? 62000 : 40000;
+          const timeoutId = window.setTimeout(() => {
+            roundTimedOut = true;
+            roundCtrl.abort();
+          }, roundTimeoutMs);
 
-          const data = (await response.json()) as TurnApiResponse;
+          let response: Response;
+          let data: TurnApiResponse;
+          try {
+            response = await fetch("/api/jarvis/turn", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: roundCtrl.signal,
+              body: JSON.stringify({
+                input: currentInput,
+                systemInstruction,
+                geminiModel: prefsRef.current.geminiModel,
+                thinkingLevel: prefsRef.current.thinkingLevel,
+                aiProvider: prefsRef.current.aiProvider,
+                ollamaUrl: prefsRef.current.ollamaUrl,
+                ollamaModel: prefsRef.current.ollamaModel,
+              }),
+            });
+            data = (await response.json()) as TurnApiResponse;
+          } catch (roundErr) {
+            window.clearTimeout(timeoutId);
+            abortCtrl.signal.removeEventListener("abort", onOuterAbort);
+            if (abortCtrl.signal.aborted) {
+              throw roundErr;
+            }
+            if (toolSpokenFallbacks.length > 0) {
+              finalOutput = toolSpokenFallbacks.join(" ");
+              break;
+            }
+            if (roundTimedOut) {
+              throw new Error("Jarvis took too long to respond. Please try again.");
+            }
+            throw roundErr;
+          }
+
+          window.clearTimeout(timeoutId);
+          abortCtrl.signal.removeEventListener("abort", onOuterAbort);
+
           if (!response.ok) {
+            if (toolSpokenFallbacks.length > 0) {
+              finalOutput = toolSpokenFallbacks.join(" ");
+              break;
+            }
             throw new Error(data.error || `Request failed (${response.status})`);
           }
 
@@ -1485,6 +2179,7 @@ export default function App() {
             const resultSteps: Array<Record<string, unknown>> = [];
             for (const fc of data.functionCalls) {
               const result = executeAgentTool(fc.name, fc.arguments, sourceList);
+              toolSpokenFallbacks.push(summarizeToolForVoice(fc.name, fc.arguments, result));
               resultSteps.push({
                 type: "function_result",
                 call_id: fc.id,
@@ -1500,8 +2195,12 @@ export default function App() {
             continue;
           }
 
-          finalOutput = data.outputText || "Done.";
+          finalOutput = (data.outputText || "").trim() || toolSpokenFallbacks.join(" ") || "Done.";
           break;
+        }
+
+        if (!finalOutput && toolSpokenFallbacks.length > 0) {
+          finalOutput = toolSpokenFallbacks.join(" ");
         }
 
         const sourceList = Array.from(collectedSources.values());
@@ -1535,12 +2234,22 @@ export default function App() {
             onStart: () => setVoicePhase("speaking"),
             onEnd: () => {
               setVoicePhase("idle");
-              if (prefsRef.current.handsFree && !userInterruptedRef.current) {
+              if (
+                prefsRef.current.handsFree &&
+                !userInterruptedRef.current &&
+                activeViewRef.current === "voice"
+              ) {
                 setTimeout(() => {
-                  if (!isBusyRef.current && prefsRef.current.handsFree) {
+                  if (
+                    !isBusyRef.current &&
+                    !isListeningRef.current &&
+                    prefsRef.current.handsFree &&
+                    !userInterruptedRef.current &&
+                    activeViewRef.current === "voice"
+                  ) {
                     startListening(runVoiceAgent);
                   }
-                }, 450);
+                }, 550);
               }
             },
           });
@@ -1548,32 +2257,53 @@ export default function App() {
           setVoicePhase("idle");
         }
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Unable to reach Jarvis right now.";
-        setReplyError(message);
-        setVoicePhase("idle");
+        if (err instanceof Error && err.name === "AbortError") {
+          setVoicePhase("idle");
+        } else {
+          const message =
+            err instanceof Error ? err.message : "Unable to reach Jarvis right now.";
+          setReplyError(message);
+          setVoicePhase("idle");
+        }
       } finally {
+        if (turnAbortRef.current === abortCtrl) turnAbortRef.current = null;
         isBusyRef.current = false;
       }
     },
-    [buildSystemInstruction, executeAgentTool, runCustomSkill, startListening]
+    [
+      buildGreetingText,
+      buildPendingBriefingText,
+      buildSystemInstruction,
+      executeAgentTool,
+      runCustomSkill,
+      speakWithPrefs,
+      startListening,
+      summarizeToolForVoice,
+    ]
   );
 
   const handleOrbPress = useCallback(() => {
+    greetingStatusRef.current = "cancelled";
+    unlockVoicePlayback();
     if (isListening) {
-      userInterruptedRef.current = true;
+      // Stop gracefully so any captured speech/audio submits right away
       recognizerRef.current?.stop();
-      setIsListening(false);
+      return;
+    }
+    if (voicePhase === "thinking") {
+      // Cancel pending request so orb is never stuck/inaccessible
+      userInterruptedRef.current = true;
+      turnAbortRef.current?.abort();
+      turnAbortRef.current = null;
+      isBusyRef.current = false;
       setVoicePhase("idle");
       return;
     }
     if (voicePhase === "speaking") {
-      userInterruptedRef.current = true;
+      // Interrupt speaking AND immediately start listening when tapping the center Speak orb
       stopSpeaking();
       setVoicePhase("idle");
-      return;
-    }
-    if (voicePhase === "thinking") {
+      startListening(runVoiceAgent);
       return;
     }
     startListening(runVoiceAgent);
@@ -1602,13 +2332,15 @@ export default function App() {
 
   const handleReplayReply = useCallback(() => {
     if (!spokenReply) return;
+    unlockVoicePlayback();
     userInterruptedRef.current = false;
     speakWithPrefs(spokenReply);
   }, [spokenReply, speakWithPrefs]);
 
   const handleShowAbilities = useCallback(() => {
+    unlockVoicePlayback();
     const name = prefsRef.current.userName.trim() || "Sudharsan";
-    const summary = `Hi ${name}, here is what I can do for you: speak and translate in 5 languages, read today's India and Tamil Nadu news, summarize videos in all 5 languages, run deep research reports with official TNREGINET mode and PDF document Q&A, show live gold, silver, and India city gold rates, give cooking recipes, prepare Rapido rides, movie tickets, travel, and food bookings, teach Python, Power BI, and SQL in Professor mode, update my package brain with VS Code patches, generate cursor auto-apply job scripts and Windows companion scripts, research Tamil Nadu land legal guides, scan objects with your camera, share health tips, check weather, search Amazon, read local emails, call your iPhone with pending tasks, be your close buddy, and connect to local Ollama in VS Code.`;
+    const summary = `Hi ${name}, here is what I can do for you: speak and translate in 5 languages, read today's India and Tamil Nadu news, summarize videos in all 5 languages, run deep research reports with official TNREGINET mode and PDF document Q&A, show live gold, silver, and India city gold rates, give cooking recipes, prepare Rapido rides, movie tickets, travel, and food bookings, teach Python, Power BI, and SQL in Professor mode, update my package brain with VS Code patches, protect accidental secrets and scan pasted code or links offline, run zero-quota unit and Tamil Nadu land area conversions, generate cursor auto-apply job scripts and Windows companion scripts, research Tamil Nadu land legal guides, scan objects with your camera, share health tips, check weather, search Amazon, read local emails, call your iPhone with pending tasks, be your close buddy, and connect to local Ollama in VS Code.`;
     setActiveView("voice");
     setLastSpokenInput("What can you do?");
     setSpokenReply(summary);
@@ -1629,6 +2361,7 @@ export default function App() {
 
   const handleReadMailDraft = useCallback(
     (draft: LocalEmailDraft) => {
+      unlockVoicePlayback();
       const prompt = `Read and briefly summarize this email aloud for me.\nFrom: ${draft.sender || "Unknown sender"}\nSubject: ${draft.subject || "No subject"}\nBody:\n${draft.body.slice(0, 3000)}`;
       runVoiceAgent(prompt);
     },
@@ -1636,6 +2369,7 @@ export default function App() {
   );
 
   const handleTriggerBriefingCall = useCallback(() => {
+    unlockVoicePlayback();
     const briefingText = buildPendingBriefingText();
     const phone = prefsRef.current.iosPhoneNumber;
     const telDigits = sanitizePhoneForTel(phone);
@@ -1770,8 +2504,8 @@ export default function App() {
       />
 
       <main className="flex-1 min-w-0 flex flex-col h-full relative z-10">
-        <header className="h-14 px-4 md:px-6 flex items-center justify-between gap-4 border-b border-sky-200/80 dark:border-sky-400/15 bg-white/70 dark:bg-[#051226]/65 backdrop-blur-md shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="min-h-14 px-3 md:px-6 py-1.5 flex items-center justify-between gap-2 sm:gap-4 border-b border-sky-200/80 dark:border-sky-400/15 bg-white/70 dark:bg-[#051226]/65 backdrop-blur-md shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -1785,27 +2519,125 @@ export default function App() {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              const next = !preferences.speakReplies;
-              if (!next) handleStopSpeaking();
-              handleUpdatePreferences({ speakReplies: next });
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              preferences.speakReplies
-                ? "bg-sky-500/15 dark:bg-sky-400/18 text-sky-800 dark:text-sky-200 ring-1 ring-sky-400/35"
-                : "text-slate-700 dark:text-slate-300 hover:bg-sky-500/10 dark:hover:bg-sky-400/12"
-            }`}
-            aria-pressed={preferences.speakReplies}
-          >
-            {preferences.speakReplies ? (
-              <Volume2 className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+            {/* Top Option 1: AI Engine Dropdown (Gemini / Ollama) */}
+            <select
+              aria-label="AI Engine"
+              value={preferences.aiProvider === "ollama" ? "ollama" : "gemini"}
+              onChange={(e) => {
+                const next = e.target.value === "ollama" ? "ollama" : ("gemini" as AIProvider);
+                handleUpdatePreferences({ aiProvider: next });
+              }}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/30 bg-white/90 dark:bg-[#071936]/95 text-slate-800 dark:text-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer shrink-0"
+            >
+              <option value="gemini" className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100">
+                Gemini (Cloud)
+              </option>
+              <option value="ollama" className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100">
+                Ollama (Local)
+              </option>
+            </select>
+
+            {/* Top Option 2: Active Model Dropdown + Reasoning Depth */}
+            {preferences.aiProvider !== "ollama" ? (
+              <>
+                <select
+                  aria-label="Gemini Model"
+                  value={preferences.geminiModel || "gemini-3.5-flash-lite"}
+                  onChange={(e) =>
+                    handleUpdatePreferences({
+                      geminiModel: e.target.value as GeminiTextModel,
+                    })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/30 bg-white/90 dark:bg-[#071936]/95 text-slate-800 dark:text-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer shrink-0"
+                >
+                  <option
+                    value="gemini-3.5-flash-lite"
+                    className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100"
+                  >
+                    3.5 Flash-Lite
+                  </option>
+                  <option
+                    value="gemini-helium"
+                    className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100"
+                  >
+                    Gemini Helium
+                  </option>
+                  <option
+                    value="gemini-4-hydrogen"
+                    className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100"
+                  >
+                    4 Hydrogen
+                  </option>
+                </select>
+
+                <select
+                  aria-label="Gemini Reasoning Depth"
+                  value={preferences.thinkingLevel}
+                  onChange={(e) =>
+                    handleUpdatePreferences({ thinkingLevel: e.target.value as ThinkingLevel })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/30 bg-white/90 dark:bg-[#071936]/95 text-slate-800 dark:text-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer shrink-0"
+                >
+                  <option value="low" className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100">
+                    Quick
+                  </option>
+                  <option value="medium" className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100">
+                    Balanced
+                  </option>
+                  <option value="high" className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100">
+                    Deep
+                  </option>
+                </select>
+              </>
             ) : (
-              <VolumeX className="w-3.5 h-3.5" />
+              <select
+                aria-label="Ollama Model"
+                value={preferences.ollamaModel}
+                onChange={(e) => handleUpdatePreferences({ ollamaModel: e.target.value })}
+                title={
+                  ollamaReachable === false
+                    ? "Local Ollama not detected at localhost:11434 (run Jarvis locally in VS Code to connect)"
+                    : "Select local Ollama model"
+                }
+                className="px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium border border-sky-200/85 dark:border-sky-400/30 bg-white/90 dark:bg-[#071936]/95 text-slate-800 dark:text-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer max-w-[160px] shrink-0"
+              >
+                {Array.from(new Set([preferences.ollamaModel, ...ollamaModels].filter(Boolean))).map(
+                  (modelName) => (
+                    <option
+                      key={modelName}
+                      value={modelName}
+                      className="bg-white dark:bg-[#071936] text-slate-900 dark:text-sky-100"
+                    >
+                      {modelName}
+                    </option>
+                  )
+                )}
+              </select>
             )}
-            <span>{preferences.speakReplies ? "Voice on" : "Muted"}</span>
-          </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !preferences.speakReplies;
+                if (!next) handleStopSpeaking();
+                handleUpdatePreferences({ speakReplies: next });
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                preferences.speakReplies
+                  ? "bg-sky-500/15 dark:bg-sky-400/18 text-sky-800 dark:text-sky-200 ring-1 ring-sky-400/35"
+                  : "text-slate-700 dark:text-slate-300 hover:bg-sky-500/10 dark:hover:bg-sky-400/12"
+              }`}
+              aria-pressed={preferences.speakReplies}
+            >
+              {preferences.speakReplies ? (
+                <Volume2 className="w-3.5 h-3.5" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">{preferences.speakReplies ? "Voice on" : "Muted"}</span>
+            </button>
+          </div>
         </header>
 
         {timerToast && (
@@ -1832,7 +2664,10 @@ export default function App() {
               voicePhase={voicePhase}
               speechSupported={speechSupported}
               isListening={isListening}
+              audioLevel={audioLevel}
+              micMode={micMode}
               handsFree={preferences.handsFree}
+              airMouseActive={airMouse.state.active}
               lastSpokenInput={lastSpokenInput}
               interimTranscript={interimTranscript}
               spokenReply={spokenReply}
@@ -1841,9 +2676,28 @@ export default function App() {
               activeCard={activeCard}
               mailDraft={mailDraft}
               onChangeLanguage={(lang: SupportedLang) => {
+                greetingStatusRef.current = "cancelled";
+                stopSpeaking();
+                recognizerRef.current?.abort();
+                setIsListening(false);
+                setAudioLevel(0);
+                setVoicePhase("idle");
                 handleUpdatePreferences({ language: lang });
               }}
+              onToggleMicMode={() =>
+                setMicMode((m) => (m === "auto" ? "hd" : "auto"))
+              }
+              onToggleAirMouse={() => {
+                if (airMouse.state.active) {
+                  airMouse.stop();
+                } else {
+                  setCameraMode("airmouse");
+                  setActiveView("camera");
+                  void airMouse.start();
+                }
+              }}
               onReplayGreeting={() => {
+                unlockVoicePlayback();
                 const greeting = buildGreetingText();
                 setSpokenReply(greeting);
                 speakWithPrefs(greeting);
@@ -1851,6 +2705,7 @@ export default function App() {
               onShowAbilities={handleShowAbilities}
               onTriggerBriefingCall={handleTriggerBriefingCall}
               onOrbPress={handleOrbPress}
+              onRunTextCommand={runVoiceAgent}
               onToggleHandsFree={() =>
                 handleUpdatePreferences({ handsFree: !preferences.handsFree })
               }
@@ -2044,6 +2899,11 @@ export default function App() {
           {activeView === "camera" && (
             <CameraView
               language={preferences.language}
+              geminiModel={preferences.geminiModel}
+              mode={cameraMode}
+              onChangeMode={setCameraMode}
+              airMouse={airMouse}
+              onNavigate={setActiveView}
               onSpeakSummary={(text: string) => {
                 if (!prefsRef.current.speakReplies) return;
                 speakWithPrefs(text);
@@ -2051,7 +2911,12 @@ export default function App() {
               onScanComplete={(result: VisionScanResult) => {
                 setActiveCard({ kind: "vision", result });
                 setSpokenReply(result.summary);
-                setLastSpokenInput(`Identify camera object`);
+                setLastSpokenInput("Identify camera object");
+              }}
+              onScreenAnalysisComplete={(result: ScreenAnalysisResult) => {
+                setActiveCard({ kind: "screen", result });
+                setSpokenReply(result.summary);
+                setLastSpokenInput("Analyze full screen");
               }}
             />
           )}
@@ -2090,6 +2955,7 @@ export default function App() {
             <CodeStudioView
               skills={customSkills}
               packageUpdates={packageUpdates}
+              installedPackages={installedPackages}
               language={preferences.language}
               onApplySkill={(draft) => {
                 const existing = customSkills.find(
@@ -2203,6 +3069,19 @@ export default function App() {
           )}
         </div>
       </main>
+
+      <AirMouseOverlay
+        state={airMouse.state}
+        showMiniPip={!(activeView === "camera" && cameraMode === "airmouse")}
+        activeView={activeView}
+        onNavigate={setActiveView}
+        onOpenScreenVision={() => {
+          setCameraMode("screen");
+          setActiveView("camera");
+        }}
+        attachPipCanvas={airMouse.attachPipCanvas}
+        onStop={airMouse.stop}
+      />
     </div>
   );
 }

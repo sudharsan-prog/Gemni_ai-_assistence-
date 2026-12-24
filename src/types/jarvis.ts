@@ -44,6 +44,7 @@ export const SUPPORTED_LANGUAGES: LangOption[] = [
 
 export type Priority = "low" | "medium" | "high";
 export type ThinkingLevel = "low" | "medium" | "high";
+export type GeminiTextModel = "gemini-3.5-flash-lite" | "gemini-helium" | "gemini-4-hydrogen";
 export type ThemeMode = "dark" | "light";
 
 export interface TaskItem {
@@ -211,6 +212,17 @@ export interface VisionScanResult {
   keyDetails: string[];
   imagePreview?: string;
   scannedAt: number;
+}
+
+export interface ScreenAnalysisResult {
+  activeApp: string;
+  summary: string;
+  openedWindowsAndTabs: string[];
+  runningActivities: string[];
+  detectedIssuesOrErrors: string[];
+  actionableNextSteps: string[];
+  imagePreview?: string;
+  analyzedAt: number;
 }
 
 export interface JobPortalLink {
@@ -403,6 +415,10 @@ export type AgentCardPayload =
       result: VisionScanResult;
     }
   | {
+      kind: "screen";
+      result: ScreenAnalysisResult;
+    }
+  | {
       kind: "call";
       recipient: string;
       phone: string;
@@ -463,6 +479,7 @@ export interface JarvisPreferences {
   defaultMarketplace: "amazon.in" | "amazon.com";
   iosPhoneNumber: string;
   aiProvider: AIProvider;
+  geminiModel: GeminiTextModel;
   ollamaUrl: string;
   ollamaModel: string;
 }

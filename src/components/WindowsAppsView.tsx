@@ -39,6 +39,8 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [confirmPlanDownload, setConfirmPlanDownload] = useState(false);
+  const [confirmBridgeDownload, setConfirmBridgeDownload] = useState(false);
 
   const generatePlan = async (text: string) => {
     const cleaned = text.trim();
@@ -57,6 +59,7 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
         throw new Error(data.error || `Failed to build Windows plan (${res.status})`);
       }
       setPlan(data);
+      setConfirmPlanDownload(false);
       if (data.summary) onSpeakSummary(data.summary);
     } catch (err) {
       setError(
@@ -192,6 +195,16 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
               </ol>
             )}
 
+            <label className="flex items-center gap-2 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/70 dark:bg-[#041026]/65 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={confirmPlanDownload}
+                onChange={(e) => setConfirmPlanDownload(e.target.checked)}
+                className="rounded border-sky-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>I have inspected the steps &amp; code below and confirm downloading this local script.</span>
+            </label>
+
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               {plan.launchUrl && (
                 <a
@@ -206,8 +219,9 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
               )}
               <button
                 type="button"
+                disabled={!confirmPlanDownload}
                 onClick={handleDownloadScript}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-40 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>
@@ -277,28 +291,40 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
                 Adds native Windows features browsers cannot run directly: CPU/RAM/Disk/GPU monitor (<code className="font-mono">psutil</code>), brightness (<code className="font-mono">screen-brightness-control</code>), volume/mute (<code className="font-mono">pycaw</code>), and offline &ldquo;Hey Jarvis&rdquo; wake word (<code className="font-mono">openWakeWord</code>).
               </p>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const res = await fetch("/api/jarvis/local-bridge-script");
-                  const data = (await res.json()) as { filename?: string; script?: string };
-                  if (data.script) {
-                    downloadTextFile(
-                      data.filename || "jarvis_local_bridge.py",
-                      data.script,
-                      "text/x-python;charset=utf-8"
-                    );
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={confirmBridgeDownload}
+                  onChange={(e) => setConfirmBridgeDownload(e.target.checked)}
+                  className="rounded border-sky-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>Confirm local bridge download</span>
+              </label>
+              <button
+                type="button"
+                disabled={!confirmBridgeDownload}
+                onClick={async () => {
+                  try {
+                    const res = await fetch("/api/jarvis/local-bridge-script");
+                    const data = (await res.json()) as { filename?: string; script?: string };
+                    if (data.script) {
+                      downloadTextFile(
+                        data.filename || "jarvis_local_bridge.py",
+                        data.script,
+                        "text/x-python;charset=utf-8"
+                      );
+                    }
+                  } catch {
+                    // ignored
                   }
-                } catch {
-                  // ignored
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download jarvis_local_bridge.py</span>
-            </button>
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-40 shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download jarvis_local_bridge.py</span>
+              </button>
+            </div>
           </div>
           <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/78 border border-sky-200/80 dark:border-sky-400/20 px-3 py-2 font-mono text-[11px] text-slate-700 dark:text-slate-300 overflow-x-auto">
             pip install psutil screen-brightness-control pycaw comtypes openwakeword sounddevice numpy
