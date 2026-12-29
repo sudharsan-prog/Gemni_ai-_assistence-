@@ -3,7 +3,7 @@
 // Chrome anti-pause watchdog, duplicate-free continuous recognition with smart silence detection,
 // and server-side neural female TTS (/api/jarvis/tts) + audio transcription (/api/jarvis/transcribe) fallbacks.
 import { SUPPORTED_LANGUAGES } from "../types/jarvis";
-import type { SupportedLang } from "../types/jarvis";
+import type { SupportedLang, VoiceEngineMode } from "../types/jarvis";
 
 interface SpeechRecognitionResultLike {
   readonly isFinal: boolean;
@@ -126,6 +126,11 @@ const FEMALE_NAME_HINTS = [
   "microsoft aria",
   "microsoft jenny",
   "microsoft pallavi",
+  "microsoft pallavi natural",
+  "ta-in-pallavineural",
+  "nila",
+  "tamizh",
+  "tamil",
   "microsoft swara",
   "microsoft neerja",
   "microsoft heera",
@@ -139,6 +144,7 @@ const INDIAN_FEMALE_HINTS = [
   "heera",
   "neerja",
   "pallavi",
+  "nila",
   "vani",
   "kanya",
   "lekha",
@@ -361,6 +367,43 @@ export function getSortedFemaleFirstVoices(
   return getFemaleOnlyVoices(voices);
 }
 
+export interface LocalVoicePackageSummary {
+  totalVoices: number;
+  offlineLocalVoices: number;
+  tamilVoices: SpeechSynthesisVoice[];
+  tamilFemaleVoices: SpeechSynthesisVoice[];
+  indianFemaleVoices: SpeechSynthesisVoice[];
+  hasNativeTamil: boolean;
+}
+
+export function inspectInstalledVoices(
+  voices: SpeechSynthesisVoice[]
+): LocalVoicePackageSummary {
+  const tamilVoices = voices.filter((v) =>
+    v.lang.toLowerCase().startsWith("ta")
+  );
+  const tamilFemaleVoices = tamilVoices.filter((v) => !isLikelyMaleVoice(v));
+  const indianFemaleVoices = voices.filter((v) => isIndianFemaleVoice(v));
+  const offlineLocalVoices = voices.filter((v) => v.localService).length;
+  return {
+    totalVoices: voices.length,
+    offlineLocalVoices,
+    tamilVoices,
+    tamilFemaleVoices,
+    indianFemaleVoices,
+    hasNativeTamil: tamilVoices.length > 0,
+  };
+}
+
+export function buildTamilVoiceSample(
+  userName?: string,
+  assistantName?: string
+): string {
+  const user = userName?.trim() || "Sudharsan";
+  const bot = assistantName?.trim() || "ஜார்விஸ்";
+  return `வணக்கம் ${user}! நான் உங்கள் நண்பி ${bot}. தமிழ் குரல் தொகுப்பு மற்றும் உள்ளூர் பேச்சு இயந்திரம் இப்போது தயார் நிலையில் உள்ளது.`;
+}
+
 /**
  * Waits briefly for browser voices to finish loading after page refresh.
  */
@@ -557,6 +600,381 @@ export function createVoiceRecognizer(callbacks: {
           recognition.abort();
         } catch {
           // Ignore teardown errors
+        }
+      }
+    },
+  };
+}
+
+export interface WakeMatchResult {
+  matched: boolean;
+  kind: "wake_only" | "wake_with_query";
+  query: string;
+}
+
+const LATIN_WAKE_NAMES = [
+  "jarvis",
+  "jarviz",
+  "jarvish",
+  "jervis",
+  "jarves",
+  "charvis",
+  "garvis",
+  "javis",
+];
+
+// Phonetic & native-script transliterations Chrome/Edge SpeechRecognition produces in ta-IN, ml-IN, kn-IN, hi-IN
+const MULTILINGUAL_WAKE_PHRASES = [
+  // Tamil
+  "ஹே ஜார்விஸ்",
+  "ஹாய் ஜார்விஸ்",
+  "ஹலோ ஜார்விஸ்",
+  "ஏய் ஜார்விஸ்",
+  "ஹெ ஜார்விஸ்",
+  "வணக்கம் ஜார்விஸ்",
+  "ஹே ஜர்விஸ்",
+  "ஹாய் ஜர்விஸ்",
+  "ஹே சார்விஸ்",
+  "ஜார்விஸ்",
+  // Hindi
+  "हे जार्विस",
+  "हाय जार्विस",
+  "हाई जार्विस",
+  "हेलो जार्विस",
+  "ओके जार्विस",
+  "ए जार्विस",
+  "हे जार्विश",
+  "हे जर्विस",
+  "नमस्ते जार्विस",
+  "अरे जार्विस",
+  "जार्विस",
+  // Malayalam
+  "ഹേ ജാർവിസ്",
+  "ഹായ് ജാർവിസ്",
+  "ഹലോ ജാർവിസ്",
+  "ഏയ് ജാർവിസ്",
+  "ഹെ ജാർവിസ്",
+  "നമസ്കാരം ജാർവിസ്",
+  "ജാർവിസ്",
+  // Kannada
+  "ಹೇ ಜಾರ್ವಿಸ್",
+  "ಹಾಯ್ ಜಾರ್ವಿಸ್",
+  "ಹಲೋ ಜಾರ್ವಿಸ್",
+  "ಏ ಜಾರ್ವಿಸ್",
+  "ಹೆ ಜಾರ್ವಿಸ್",
+  "ನಮಸ್ಕಾರ ಜಾರ್ವಿಸ್",
+  "ಜಾರ್ವಿಸ್",
+];
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function cleanQueryRemainder(raw: string): string {
+  return raw
+    .replace(/^[\s,.:;!?।॥\-–—]+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Matches "Hey Jarvis" (plus phonetic variants & native-script recognitions in English,
+ * Tamil, Malayalam, Kannada, and Hindi) and returns whether a follow-up question was
+ * spoken in the same breath.
+ */
+export function matchWakeWord(
+  transcript: string,
+  assistantName = "Jarvis"
+): WakeMatchResult {
+  const raw = transcript.replace(/\s+/g, " ").trim();
+  if (!raw) return { matched: false, kind: "wake_only", query: "" };
+
+  const cleanCustom = assistantName
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, "");
+  const nameAlternation = Array.from(
+    new Set([
+      ...LATIN_WAKE_NAMES,
+      ...(cleanCustom && cleanCustom.length >= 3 ? [escapeRegex(cleanCustom)] : []),
+    ])
+  ).join("|");
+
+  // 1. Latin / English-accented wake phrase across all 5 languages
+  const latinRe = new RegExp(
+    `(?:^|[\\s,.:;!?।॥])(?:(?:hey|hi|hello|hai|hay|he|ok|okay|yo|eh|a)\\s+)?(?:${nameAlternation})(?=$|[\\s,.:;!?।॥])`,
+    "i"
+  );
+  const latinMatch = latinRe.exec(raw);
+  if (latinMatch) {
+    const endIdx = latinMatch.index + latinMatch[0].length;
+    const after = cleanQueryRemainder(raw.slice(endIdx));
+    if (after) {
+      return { matched: true, kind: "wake_with_query", query: after };
+    }
+    return { matched: true, kind: "wake_only", query: "" };
+  }
+
+  // 2. Native Tamil, Hindi, Malayalam, Kannada wake recognitions
+  for (const phrase of MULTILINGUAL_WAKE_PHRASES) {
+    const idx = raw.indexOf(phrase);
+    if (idx !== -1) {
+      const after = cleanQueryRemainder(raw.slice(idx + phrase.length));
+      if (after) {
+        return { matched: true, kind: "wake_with_query", query: after };
+      }
+      return { matched: true, kind: "wake_only", query: "" };
+    }
+  }
+
+  return { matched: false, kind: "wake_only", query: "" };
+}
+
+const STOP_LISTENING_PHRASES = [
+  "stop listening",
+  "turn off listening",
+  "turn off mic",
+  "turn off microphone",
+  "mute microphone",
+  "mic off",
+  "pause listening",
+  "கேட்பதை நிறுத்து",
+  "மைக் ஆஃப்",
+  "மைக் ஆப்",
+  "ஸ்டாப் லிசனிங்",
+  "सुनना बंद करो",
+  "माइक बंद करो",
+  "माइक ऑफ",
+  "स्टॉप लिसनिंग",
+  "കേൾക്കുന്നത് നിർത്തുക",
+  "മൈക്ക് ഓഫ്",
+  "സ്റ്റോപ്പ് ലിസണിംഗ്",
+  "ಕೇಳುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+  "ಮೈಕ್ ಆಫ್",
+  "ಸ್ಟಾಪ್ ಲಿಸನಿಂಗ್",
+];
+
+export function isStopListeningCommand(transcript: string): boolean {
+  const normalized = transcript
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!normalized) return false;
+  return STOP_LISTENING_PHRASES.some(
+    (phrase) => normalized === phrase || normalized.includes(phrase)
+  );
+}
+
+/**
+ * Guards against speaker-to-mic bleed by checking if a recognized transcript
+ * echoes words Jarvis just spoke aloud.
+ */
+export function isLikelySelfEcho(
+  transcript: string,
+  recentSpokenPhrases: string[]
+): boolean {
+  const normInput = transcript
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!normInput || normInput.length < 3) return false;
+
+  for (const phrase of recentSpokenPhrases) {
+    const normSpoken = phrase
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!normSpoken) continue;
+    if (normSpoken === normInput) return true;
+    if (normInput.length >= 6 && normSpoken.includes(normInput)) return true;
+  }
+  return false;
+}
+
+/**
+ * Lightweight browser-only SpeechRecognition wake-word standby recognizer.
+ * NEVER records MediaRecorder audio or sends standby audio to Gemini.
+ */
+export function createWakeWordRecognizer(callbacks: {
+  lang?: SupportedLang;
+  assistantName?: string;
+  shouldIgnoreTranscript?: (text: string) => boolean;
+  onStopCommand: () => void;
+  onWake: (kind: "wake_only" | "wake_with_query", query: string) => void;
+  onBlocked: (reason: "mic") => void;
+  onEnd: (reason: "stopped" | "aborted" | "ended" | "error", errorCode?: string) => void;
+}): VoiceRecognizerHandle | null {
+  const Ctor = getSpeechRecognitionCtor();
+  if (!Ctor) return null;
+
+  const recognition = new Ctor();
+  recognition.lang = callbacks.lang ? getBcp47ForLang(callbacks.lang) : "en-IN";
+  recognition.interimResults = true;
+  recognition.continuous = true;
+  recognition.maxAlternatives = 2;
+
+  let closed = false;
+  let intentionalStop = false;
+  let endReason: "stopped" | "aborted" | "ended" | "error" = "ended";
+  let lastErrorCode: string | undefined;
+  let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingWakeQuery = "";
+  let firedWake = false;
+
+  const clearWakeTimer = () => {
+    if (wakeTimer) {
+      clearTimeout(wakeTimer);
+      wakeTimer = null;
+    }
+  };
+
+  recognition.onresult = (event) => {
+    if (closed || intentionalStop || firedWake) return;
+
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const result = event.results[i];
+      let matchedChunk = "";
+      let wakeMatch: WakeMatchResult = { matched: false, kind: "wake_only", query: "" };
+      let stopMatched = false;
+
+      // Inspect alternatives returned by browser recognizer
+      const altLen = (result as unknown as { length?: number }).length ?? 1;
+      for (let a = 0; a < altLen; a++) {
+        const altTranscript = (
+          (result as unknown as Record<number, { transcript?: string }>)[a]?.transcript || ""
+        ).trim();
+        if (!altTranscript) continue;
+        if (callbacks.shouldIgnoreTranscript?.(altTranscript)) continue;
+
+        if (isStopListeningCommand(altTranscript)) {
+          stopMatched = true;
+          break;
+        }
+        const m = matchWakeWord(altTranscript, callbacks.assistantName);
+        if (m.matched) {
+          wakeMatch = m;
+          matchedChunk = altTranscript;
+          if (m.kind === "wake_with_query") break;
+        }
+      }
+
+      if (stopMatched) {
+        firedWake = true;
+        clearWakeTimer();
+        intentionalStop = true;
+        endReason = "stopped";
+        try {
+          recognition.abort();
+        } catch {
+          // Ignore
+        }
+        callbacks.onStopCommand();
+        return;
+      }
+
+      if (wakeMatch.matched && matchedChunk) {
+        if (wakeMatch.kind === "wake_with_query" && result.isFinal) {
+          firedWake = true;
+          clearWakeTimer();
+          intentionalStop = true;
+          endReason = "stopped";
+          try {
+            recognition.abort();
+          } catch {
+            // Ignore
+          }
+          callbacks.onWake("wake_with_query", wakeMatch.query);
+          return;
+        }
+
+        // Wait briefly in case the user is speaking a question right after "Hey Jarvis"
+        pendingWakeQuery = wakeMatch.kind === "wake_with_query" ? wakeMatch.query : "";
+        if (!wakeTimer || result.isFinal) {
+          clearWakeTimer();
+          wakeTimer = setTimeout(() => {
+            if (closed || intentionalStop || firedWake) return;
+            firedWake = true;
+            intentionalStop = true;
+            endReason = "stopped";
+            try {
+              recognition.abort();
+            } catch {
+              // Ignore
+            }
+            if (pendingWakeQuery) {
+              callbacks.onWake("wake_with_query", pendingWakeQuery);
+            } else {
+              callbacks.onWake("wake_only", "");
+            }
+          }, result.isFinal ? 60 : 380);
+        }
+      }
+    }
+  };
+
+  recognition.onerror = (event) => {
+    const code = event.error || "unknown";
+    lastErrorCode = code;
+    if (code === "aborted") {
+      endReason = "aborted";
+      return;
+    }
+    if (code === "no-speech") {
+      // Quiet standby is normal; onend handles seamless restart
+      return;
+    }
+    if (code === "not-allowed" || code === "service-not-allowed") {
+      intentionalStop = true;
+      endReason = "error";
+      clearWakeTimer();
+      callbacks.onBlocked("mic");
+      return;
+    }
+    endReason = "error";
+  };
+
+  recognition.onend = () => {
+    if (closed) return;
+    closed = true;
+    clearWakeTimer();
+    callbacks.onEnd(intentionalStop ? endReason : endReason === "error" ? "error" : "ended", lastErrorCode);
+  };
+
+  return {
+    start: () => {
+      closed = false;
+      intentionalStop = false;
+      firedWake = false;
+      pendingWakeQuery = "";
+      endReason = "ended";
+      lastErrorCode = undefined;
+      recognition.start();
+    },
+    stop: () => {
+      intentionalStop = true;
+      endReason = "stopped";
+      clearWakeTimer();
+      if (!closed) {
+        try {
+          recognition.stop();
+        } catch {
+          closed = true;
+          callbacks.onEnd("stopped");
+        }
+      }
+    },
+    abort: () => {
+      intentionalStop = true;
+      endReason = "aborted";
+      clearWakeTimer();
+      if (!closed) {
+        try {
+          recognition.abort();
+        } catch {
+          // Ignore
         }
       }
     },
@@ -796,8 +1214,25 @@ export function createAudioFallbackRecorder(callbacks: {
   };
 }
 
-export function stripMarkdownForSpeech(text: string): string {
+export function normalizeSpeechUnitsForLang(
+  text: string,
+  lang: SupportedLang
+): string {
+  if (lang === "ta") {
+    return text
+      .replace(/₹\s*([0-9,]+(?:\.\d+)?)/g, "$1 ரூபாய்")
+      .replace(/\b(\d+(?:\.\d+)?)\s*km\b/gi, "$1 கிலோமீட்டர்")
+      .replace(/\b(\d+(?:\.\d+)?)\s*(?:mins?|minutes?)\b/gi, "$1 நிமிடங்கள்")
+      .replace(/\b(\d+(?:\.\d+)?)\s*(?:hrs?|hours?)\b/gi, "$1 மணி நேரம்")
+      .replace(/\s+-\s+/g, ", ");
+  }
   return text
+    .replace(/₹\s*([0-9,]+(?:\.\d+)?)/g, "$1 rupees")
+    .replace(/\b(\d+(?:\.\d+)?)\s*km\b/gi, "$1 kilometers");
+}
+
+export function stripMarkdownForSpeech(text: string, lang: SupportedLang = "en"): string {
+  const cleaned = text
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
@@ -807,22 +1242,112 @@ export function stripMarkdownForSpeech(text: string): string {
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
+  return normalizeSpeechUnitsForLang(cleaned, lang);
+}
+
+const SENTENCE_END_GLOBAL_RE = /(?:(?<!\d)\.(?!\d)|[!?])(?=\s|$)|[।॥]+|\n+/g;
+
+/**
+ * Extracts completed sentences from an incoming text stream buffer without splitting
+ * decimal numbers (e.g. 3.5) or domain names (e.g. example.com).
+ * Supports English, Tamil, Malayalam, Kannada, and Hindi (।, ॥).
+ */
+export function extractCompletedSentencesFromStream(
+  rawBuffer: string,
+  isFinal: boolean
+): { sentences: string[]; remainder: string } {
+  const sentences: string[] = [];
+  let searchFrom = 0;
+
+  // Strip code blocks if complete; wait for closing fence if mid-code-block
+  const openFenceCount = (rawBuffer.match(/```/g) || []).length;
+  if (!isFinal && openFenceCount % 2 === 1) {
+    return { sentences: [], remainder: rawBuffer };
+  }
+
+  for (let i = 0; i < rawBuffer.length; i++) {
+    const ch = rawBuffer[i];
+    const next = rawBuffer[i + 1] ?? "";
+    const prev = i > 0 ? rawBuffer[i - 1] : "";
+
+    let isEnd = false;
+
+    if (ch === "\n") {
+      isEnd = true;
+    } else if (ch === "॥") {
+      isEnd = true;
+    } else if (ch === "।") {
+      // If followed by another '।', wait for the second one or end-of-stream
+      if (next !== "।" || isFinal) {
+        isEnd = true;
+      }
+    } else if (ch === "!" || ch === "?") {
+      if (next === "!" || next === "?") {
+        isEnd = false;
+      } else if (/\s/.test(next) || (isFinal && i === rawBuffer.length - 1)) {
+        isEnd = true;
+      }
+    } else if (ch === ".") {
+      const isDecimal = /\d/.test(prev) && (/\d/.test(next) || (!isFinal && next === ""));
+      const isEllipsis = prev === "." || next === ".";
+      if (!isDecimal && !isEllipsis) {
+        if (/\s/.test(next) || (isFinal && i === rawBuffer.length - 1)) {
+          isEnd = true;
+        }
+      }
+    }
+
+    if (isEnd) {
+      const slice = rawBuffer.slice(searchFrom, i + 1).trim();
+      if (slice) sentences.push(slice);
+      searchFrom = i + 1;
+    }
+  }
+
+  let remainder = rawBuffer.slice(searchFrom);
+
+  // If streaming a very long run-on clause (> 175 chars) without punctuation, split cleanly on space/comma
+  if (!isFinal && remainder.length > 175) {
+    const windowSlice = remainder.slice(0, 175);
+    const cutAt = Math.max(windowSlice.lastIndexOf(", "), windowSlice.lastIndexOf(" "));
+    if (cutAt > 50) {
+      const chunk = remainder.slice(0, cutAt + 1).trim();
+      if (chunk) sentences.push(chunk);
+      remainder = remainder.slice(cutAt + 1);
+    }
+  }
+
+  if (isFinal) {
+    const tail = remainder.trim();
+    if (tail) sentences.push(tail);
+    remainder = "";
+  }
+
+  return { sentences, remainder };
 }
 
 /**
- * Splits long text into natural sentence chunks (<= maxLen chars)
- * so Chrome/Edge never cuts off speech after ~15 seconds.
+ * Splits long text into natural sentence chunks (<= maxLen chars) across all 5 languages,
+ * including Hindi (।, ॥) and safe decimal preservation.
  */
 function chunkTextForSpeech(text: string, maxLen = 175): string[] {
-  const parts = text
-    .split(/(?<=[.!?।;\n])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const { sentences: parts } = extractCompletedSentencesFromStream(text, true);
+  if (parts.length === 0 && text.trim()) {
+    parts.push(text.trim());
+  }
+
+  // Also fallback split if any extracted sentence still has multiple internal terminators
+  const refinedParts = parts.flatMap((part) =>
+    part
+      .split(SENTENCE_END_GLOBAL_RE)
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
 
   const chunks: string[] = [];
   let current = "";
 
-  for (const part of parts) {
+  for (const part of refinedParts) {
     if (!current) {
       current = part;
     } else if (current.length + part.length + 1 <= maxLen) {
@@ -867,6 +1392,32 @@ function getOrCreateSharedAudio(): HTMLAudioElement {
     sharedAudioEl = new Audio();
   }
   return sharedAudioEl;
+}
+
+export function isAudioUnlocked(): boolean {
+  return audioUnlocked;
+}
+
+/**
+ * Probes whether browser autoplay permits unprompted audio playback right now.
+ */
+export async function probeAutoplayAllowed(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (audioUnlocked) return true;
+  try {
+    const el = getOrCreateSharedAudio();
+    el.src = SILENT_WAV_DATA_URI;
+    el.volume = 0.001;
+    await el.play();
+    el.pause();
+    el.currentTime = 0;
+    el.volume = 1;
+    audioUnlocked = true;
+    return true;
+  } catch {
+    if (sharedAudioEl) sharedAudioEl.volume = 1;
+    return false;
+  }
 }
 
 /**
@@ -945,17 +1496,15 @@ function clearActiveAudio() {
   }
 }
 
-async function speakViaNeuralServer(
+async function fetchNeuralAudioBlobUrl(
   text: string,
   lang: SupportedLang,
-  rate: number,
-  sessionId: number,
-  onStart?: () => void,
-  onEnd?: () => void
-): Promise<boolean> {
-  if (Date.now() < neuralQuotaCooldownUntil) return false;
+  sessionId: number
+): Promise<string | null> {
+  if (Date.now() < neuralQuotaCooldownUntil || sessionId !== activeSessionId) return null;
   const controller = new AbortController();
-  activeAbort = controller;
+  const prevAbort = activeAbort;
+  if (!prevAbort) activeAbort = controller;
 
   try {
     const res = await fetch("/api/jarvis/tts", {
@@ -964,15 +1513,15 @@ async function speakViaNeuralServer(
       body: JSON.stringify({ text: text.slice(0, 750), lang }),
       signal: controller.signal,
     });
-    if (sessionId !== activeSessionId) return false;
+    if (sessionId !== activeSessionId) return null;
     if (res.status === 429) {
       neuralQuotaCooldownUntil = Date.now() + 60_000;
-      return false;
+      return null;
     }
-    if (!res.ok) return false;
+    if (!res.ok) return null;
 
     const data = (await res.json()) as { audioBase64?: string; mimeType?: string };
-    if (!data.audioBase64 || sessionId !== activeSessionId) return false;
+    if (!data.audioBase64 || sessionId !== activeSessionId) return null;
 
     const binary = atob(data.audioBase64);
     const bytes = new Uint8Array(binary.length);
@@ -980,37 +1529,444 @@ async function speakViaNeuralServer(
       bytes[i] = binary.charCodeAt(i);
     }
     const blob = new Blob([bytes], { type: data.mimeType || "audio/wav" });
-    const url = URL.createObjectURL(blob);
-    activeObjectUrl = url;
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  } finally {
+    if (activeAbort === controller) activeAbort = null;
+  }
+}
 
-    const audio = getOrCreateSharedAudio();
-    audio.src = url;
-    audio.volume = 1;
-    audio.playbackRate = Math.min(1.4, Math.max(0.8, rate));
+async function playBlobUrlSequential(
+  url: string,
+  rate: number,
+  sessionId: number,
+  onStart?: () => void,
+  onAutoplayBlocked?: () => void
+): Promise<boolean> {
+  if (sessionId !== activeSessionId) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore
+    }
+    return false;
+  }
+
+  activeObjectUrl = url;
+  const audio = getOrCreateSharedAudio();
+  audio.src = url;
+  audio.volume = 1;
+  audio.playbackRate = Math.min(1.4, Math.max(0.8, rate));
+
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      audio.onplay = null;
+      audio.onended = null;
+      audio.onerror = null;
+      if (activeObjectUrl === url) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // Ignore
+        }
+        activeObjectUrl = null;
+      }
+      resolve(ok);
+    };
 
     audio.onplay = () => {
       if (sessionId === activeSessionId) onStart?.();
     };
-    audio.onended = () => {
-      if (sessionId === activeSessionId) {
-        clearActiveAudio();
-        onEnd?.();
+    audio.onended = () => finish(true);
+    audio.onerror = () => finish(false);
+
+    audio.play().catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === "NotAllowedError") {
+        onAutoplayBlocked?.();
       }
-    };
-    audio.onerror = () => {
-      if (sessionId === activeSessionId) {
-        clearActiveAudio();
-        onEnd?.();
+      finish(false);
+    });
+  });
+}
+
+async function speakViaNeuralServer(
+  text: string,
+  lang: SupportedLang,
+  rate: number,
+  sessionId: number,
+  onStart?: () => void,
+  onEnd?: () => void,
+  onAutoplayBlocked?: () => void
+): Promise<boolean> {
+  const url = await fetchNeuralAudioBlobUrl(text, lang, sessionId);
+  if (!url || sessionId !== activeSessionId) return false;
+  const played = await playBlobUrlSequential(url, rate, sessionId, onStart, onAutoplayBlocked);
+  if (sessionId === activeSessionId) {
+    clearActiveAudio();
+    onEnd?.();
+  }
+  return played;
+}
+
+function speakBrowserChunkSequential(
+  chunk: string,
+  langCode: SupportedLang,
+  selectedVoice: SpeechSynthesisVoice | null,
+  rate: number,
+  pitch: number | undefined,
+  sessionId: number,
+  isFirstChunk: boolean,
+  onStarted: () => void
+): Promise<"ok" | "stalled" | "cancelled"> {
+  if (sessionId !== activeSessionId || !isSpeechSynthesisSupported()) {
+    return Promise.resolve("cancelled");
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let chunkStarted = false;
+
+    const cleanupTimers = () => {
+      if (safetyWatchdogTimer) {
+        clearTimeout(safetyWatchdogTimer);
+        safetyWatchdogTimer = null;
+      }
+      if (startProbeTimer) {
+        clearTimeout(startProbeTimer);
+        startProbeTimer = null;
       }
     };
 
-    await audio.play();
-    return true;
-  } catch {
-    return false;
-  } finally {
-    if (activeAbort === controller) activeAbort = null;
+    const finish = (status: "ok" | "stalled" | "cancelled") => {
+      if (settled) return;
+      settled = true;
+      cleanupTimers();
+      resolve(status);
+    };
+
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    utterance.lang = getBcp47ForLang(langCode);
+    utterance.rate = rate;
+    if (selectedVoice) {
+      utterance.voice = selectedVoice;
+      const isExplicitFemale = isLikelyFemaleVoice(selectedVoice);
+      utterance.pitch = pitch ?? (isExplicitFemale ? 1.04 : 1.14);
+    } else {
+      utterance.pitch = pitch ?? 1.1;
+    }
+
+    if (isFirstChunk) {
+      startProbeTimer = setTimeout(() => {
+        if (sessionId === activeSessionId && !chunkStarted) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            // Ignore
+          }
+          finish("stalled");
+        }
+      }, 950);
+    }
+
+    const maxChunkMs = Math.max(7000, Math.round(chunk.length * 140));
+    safetyWatchdogTimer = setTimeout(() => {
+      finish(sessionId === activeSessionId ? "ok" : "cancelled");
+    }, maxChunkMs);
+
+    utterance.onstart = () => {
+      if (sessionId !== activeSessionId) {
+        finish("cancelled");
+        return;
+      }
+      chunkStarted = true;
+      if (startProbeTimer) {
+        clearTimeout(startProbeTimer);
+        startProbeTimer = null;
+      }
+      onStarted();
+    };
+
+    utterance.onend = () => {
+      finish(sessionId === activeSessionId ? "ok" : "cancelled");
+    };
+
+    utterance.onerror = (ev) => {
+      if (sessionId !== activeSessionId) {
+        finish("cancelled");
+        return;
+      }
+      const errCode = (ev as SpeechSynthesisErrorEvent).error || "";
+      if (errCode === "canceled" || errCode === "interrupted") {
+        finish("cancelled");
+        return;
+      }
+      if (!chunkStarted && isFirstChunk) {
+        finish("stalled");
+        return;
+      }
+      finish("ok");
+    };
+
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      finish(isFirstChunk && !chunkStarted ? "stalled" : "ok");
+    }
+  });
+}
+
+export interface StreamingSpeakerHandle {
+  pushDelta: (deltaText: string) => void;
+  finish: () => void;
+  cancel: () => void;
+}
+
+/**
+ * Speaks streaming AI text sentence-by-sentence in strict order with zero overlap.
+ * Starts speaking as soon as the first complete sentence arrives across all 5 languages.
+ */
+export function createStreamingSpeaker(options: {
+  voiceURI?: string;
+  lang?: SupportedLang;
+  engine?: VoiceEngineMode;
+  rate?: number;
+  pitch?: number;
+  onStart?: () => void;
+  onEnd?: () => void;
+  onAutoplayBlocked?: () => void;
+}): StreamingSpeakerHandle {
+  stopSpeaking();
+  const sessionId = ++activeSessionId;
+  const langCode: SupportedLang = options.lang || "en";
+  const engine: VoiceEngineMode = options.engine || "auto";
+  const rate = Math.min(1.5, Math.max(0.75, options.rate ?? 1.0));
+
+  let rawBuffer = "";
+  let streamFinished = false;
+  let cancelled = false;
+  let hasStartedSpeaking = false;
+  let pumping = false;
+
+  interface QueuedSentence {
+    text: string;
+    prefetchPromise?: Promise<string | null>;
   }
+  const queue: QueuedSentence[] = [];
+
+  const canUseBrowser = isSpeechSynthesisSupported();
+  let resolvedReady = false;
+  let selectedVoice: SpeechSynthesisVoice | null = null;
+  let useNeural = false;
+
+  const initPromise = (async () => {
+    const voices = canUseBrowser ? await waitForVoices(450) : [];
+    if (sessionId !== activeSessionId || cancelled) {
+      resolvedReady = true;
+      return;
+    }
+
+    const wantsExplicitNeural =
+      options.voiceURI === INDIAN_NEURAL_VOICE_URI || engine === "neural";
+    const strictlyLocal = engine === "local";
+
+    selectedVoice = pickPreferredFemaleVoice(
+      voices,
+      wantsExplicitNeural ? undefined : options.voiceURI,
+      langCode
+    );
+
+    if (strictlyLocal && !selectedVoice && voices.length > 0) {
+      const langPrefix = langCode.toLowerCase();
+      selectedVoice =
+        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix) && v.localService) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix)) ||
+        voices.find((v) => v.localService && !isLikelyMaleVoice(v)) ||
+        voices.find((v) => !isLikelyMaleVoice(v)) ||
+        voices[0] ||
+        null;
+    }
+
+    const hasIndianGirlBrowserVoice = Boolean(
+      selectedVoice && isIndianFemaleVoice(selectedVoice)
+    );
+    useNeural =
+      !strictlyLocal &&
+      Date.now() >= neuralQuotaCooldownUntil &&
+      (wantsExplicitNeural ||
+        !canUseBrowser ||
+        browserTtsStalled ||
+        !selectedVoice ||
+        (!hasIndianGirlBrowserVoice && !options.voiceURI));
+
+    resolvedReady = true;
+  })();
+
+  const prefetchNextIfNeural = () => {
+    if (!useNeural || queue.length === 0) return;
+    const head = queue[0];
+    if (!head.prefetchPromise && Date.now() >= neuralQuotaCooldownUntil) {
+      head.prefetchPromise = fetchNeuralAudioBlobUrl(head.text, langCode, sessionId);
+    }
+  };
+
+  const pump = async () => {
+    if (pumping || cancelled || sessionId !== activeSessionId) return;
+    pumping = true;
+    try {
+      if (!resolvedReady) {
+        await initPromise;
+      }
+      if (cancelled || sessionId !== activeSessionId) return;
+
+      if (!useNeural && canUseBrowser && selectedVoice && !keepAliveInterval) {
+        keepAliveInterval = setInterval(() => {
+          if (sessionId !== activeSessionId) {
+            clearActiveAudio();
+            return;
+          }
+          if (window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch {
+              // Ignore
+            }
+          }
+        }, 3500);
+      }
+
+      while (queue.length > 0 && !cancelled && sessionId === activeSessionId) {
+        const item = queue.shift()!;
+        prefetchNextIfNeural();
+
+        const triggerStart = () => {
+          if (!hasStartedSpeaking && sessionId === activeSessionId && !cancelled) {
+            hasStartedSpeaking = true;
+            options.onStart?.();
+          }
+        };
+
+        if (useNeural) {
+          const url = item.prefetchPromise
+            ? await item.prefetchPromise
+            : await fetchNeuralAudioBlobUrl(item.text, langCode, sessionId);
+          if (cancelled || sessionId !== activeSessionId) {
+            if (url) {
+              try {
+                URL.revokeObjectURL(url);
+              } catch {
+                // Ignore
+              }
+            }
+            break;
+          }
+          if (url) {
+            const ok = await playBlobUrlSequential(
+              url,
+              rate,
+              sessionId,
+              triggerStart,
+              options.onAutoplayBlocked
+            );
+            if (ok) continue;
+          }
+          // Fall back to browser voice if neural unavailable
+          if (!canUseBrowser || !selectedVoice) continue;
+          useNeural = false;
+        }
+
+        if (canUseBrowser && selectedVoice) {
+          const subChunks = chunkTextForSpeech(item.text, 175);
+          for (let j = 0; j < subChunks.length; j++) {
+            if (cancelled || sessionId !== activeSessionId) break;
+            const status = await speakBrowserChunkSequential(
+              subChunks[j],
+              langCode,
+              selectedVoice,
+              rate,
+              options.pitch,
+              sessionId,
+              !hasStartedSpeaking && j === 0,
+              triggerStart
+            );
+            if (status === "cancelled") break;
+            if (status === "stalled") {
+              browserTtsStalled = true;
+              const url = await fetchNeuralAudioBlobUrl(subChunks[j], langCode, sessionId);
+              if (url && sessionId === activeSessionId && !cancelled) {
+                useNeural = true;
+                await playBlobUrlSequential(
+                  url,
+                  rate,
+                  sessionId,
+                  triggerStart,
+                  options.onAutoplayBlocked
+                );
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      pumping = false;
+      if (!cancelled && sessionId === activeSessionId) {
+        if (queue.length > 0) {
+          void pump();
+        } else if (streamFinished) {
+          clearActiveAudio();
+          options.onEnd?.();
+        }
+      }
+    }
+  };
+
+  const enqueueSentences = (rawSentences: string[]) => {
+    for (const s of rawSentences) {
+      const clean = stripMarkdownForSpeech(s, langCode);
+      if (clean) {
+        queue.push({ text: clean });
+      }
+    }
+    if (queue.length > 0) {
+      prefetchNextIfNeural();
+      void pump();
+    }
+  };
+
+  return {
+    pushDelta: (deltaText: string) => {
+      if (cancelled || sessionId !== activeSessionId || !deltaText) return;
+      rawBuffer += deltaText;
+      const { sentences, remainder } = extractCompletedSentencesFromStream(rawBuffer, false);
+      rawBuffer = remainder;
+      if (sentences.length > 0) {
+        enqueueSentences(sentences);
+      }
+    },
+    finish: () => {
+      if (cancelled || sessionId !== activeSessionId) return;
+      streamFinished = true;
+      const { sentences } = extractCompletedSentencesFromStream(rawBuffer, true);
+      rawBuffer = "";
+      if (sentences.length > 0) {
+        enqueueSentences(sentences);
+      } else if (!pumping && queue.length === 0) {
+        clearActiveAudio();
+        options.onEnd?.();
+      }
+    },
+    cancel: () => {
+      cancelled = true;
+      queue.length = 0;
+      rawBuffer = "";
+      if (sessionId === activeSessionId) {
+        stopSpeaking();
+      }
+    },
+  };
 }
 
 /**
@@ -1025,14 +1981,17 @@ export function speakText(
   options: {
     voiceURI?: string;
     lang?: SupportedLang;
+    engine?: VoiceEngineMode;
     rate?: number;
     pitch?: number;
     preferNeural?: boolean;
     onStart?: () => void;
     onEnd?: () => void;
+    onAutoplayBlocked?: () => void;
   }
 ): void {
-  const clean = stripMarkdownForSpeech(text);
+  const langCode: SupportedLang = options.lang || "en";
+  const clean = stripMarkdownForSpeech(text, langCode);
   if (!clean) {
     options.onEnd?.();
     return;
@@ -1040,7 +1999,7 @@ export function speakText(
 
   stopSpeaking();
   const sessionId = ++activeSessionId;
-  const langCode: SupportedLang = options.lang || "en";
+  const engine: VoiceEngineMode = options.engine || "auto";
   const rate = Math.min(1.5, Math.max(0.75, options.rate ?? 1.0));
 
   const run = async () => {
@@ -1048,22 +2007,34 @@ export function speakText(
     const voices = canUseBrowser ? await waitForVoices(650) : [];
     if (sessionId !== activeSessionId) return;
 
-    const wantsExplicitNeural = options.voiceURI === INDIAN_NEURAL_VOICE_URI;
-    const selectedVoice = pickPreferredFemaleVoice(
+    const wantsExplicitNeural =
+      options.voiceURI === INDIAN_NEURAL_VOICE_URI || engine === "neural";
+    const strictlyLocal = engine === "local";
+
+    let selectedVoice = pickPreferredFemaleVoice(
       voices,
       wantsExplicitNeural ? undefined : options.voiceURI,
       langCode
     );
+
+    if (strictlyLocal && !selectedVoice && voices.length > 0) {
+      const langPrefix = langCode.toLowerCase();
+      selectedVoice =
+        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix) && v.localService) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix)) ||
+        voices.find((v) => v.localService && !isLikelyMaleVoice(v)) ||
+        voices.find((v) => !isLikelyMaleVoice(v)) ||
+        voices[0] ||
+        null;
+    }
+
     const hasIndianGirlBrowserVoice = Boolean(
       selectedVoice && isIndianFemaleVoice(selectedVoice)
     );
     const canUseNonMaleBrowserFallback = Boolean(selectedVoice);
 
-    // Prefer our warm Indian girl neural voice when:
-    // - explicitly requested or selected in Settings,
-    // - no Indian female voice exists on this device (prevents robotic US/UK or male voices),
-    // - regional Indian language voice is missing, or browser TTS previously stalled.
     const shouldTryNeuralFirst =
+      !strictlyLocal &&
       Date.now() >= neuralQuotaCooldownUntil &&
       (options.preferNeural ||
         wantsExplicitNeural ||
@@ -1079,10 +2050,10 @@ export function speakText(
         rate,
         sessionId,
         options.onStart,
-        options.onEnd
+        options.onEnd,
+        options.onAutoplayBlocked
       );
       if (ok || sessionId !== activeSessionId) return;
-      // Neural TTS unavailable or 429 cooldown: fall back ONLY to a non-male female browser voice
       if (!canUseBrowser || !canUseNonMaleBrowserFallback) {
         options.onEnd?.();
         return;
@@ -1103,7 +2074,6 @@ export function speakText(
     let started = false;
     let chunkIndex = 0;
 
-    // Chrome anti-pause watchdog keeps long multi-chunk replies flowing smoothly
     keepAliveInterval = setInterval(() => {
       if (sessionId !== activeSessionId) {
         clearActiveAudio();
@@ -1133,7 +2103,8 @@ export function speakText(
         rate,
         sessionId,
         options.onStart,
-        options.onEnd
+        options.onEnd,
+        options.onAutoplayBlocked
       ).then((ok) => {
         if (!ok && sessionId === activeSessionId) {
           options.onEnd?.();
@@ -1141,16 +2112,8 @@ export function speakText(
       });
     };
 
-    const speakNext = () => {
+    const speakNext = async () => {
       if (sessionId !== activeSessionId) return;
-      if (safetyWatchdogTimer) {
-        clearTimeout(safetyWatchdogTimer);
-        safetyWatchdogTimer = null;
-      }
-      if (startProbeTimer) {
-        clearTimeout(startProbeTimer);
-        startProbeTimer = null;
-      }
       if (chunkIndex >= chunks.length) {
         clearActiveAudio();
         options.onEnd?.();
@@ -1158,82 +2121,36 @@ export function speakText(
       }
 
       const chunk = chunks[chunkIndex++];
-      const utterance = new SpeechSynthesisUtterance(chunk);
-      utterance.lang = getBcp47ForLang(langCode);
-      utterance.rate = rate;
-
-      if (selectedVoice) {
-        utterance.voice = selectedVoice;
-        const isExplicitFemale = isLikelyFemaleVoice(selectedVoice);
-        utterance.pitch = options.pitch ?? (isExplicitFemale ? 1.04 : 1.14);
-      } else {
-        utterance.pitch = options.pitch ?? 1.1;
-      }
-
-      // If first chunk does NOT actually start speaking within 950ms, Chrome TTS is stalled — switch to neural WAV!
-      if (!started && chunkIndex === 1) {
-        startProbeTimer = setTimeout(() => {
-          if (sessionId === activeSessionId && !started) {
-            recoverWithNeural();
+      const status = await speakBrowserChunkSequential(
+        chunk,
+        langCode,
+        selectedVoice,
+        rate,
+        options.pitch,
+        sessionId,
+        !started && chunkIndex === 1,
+        () => {
+          if (!started && sessionId === activeSessionId) {
+            started = true;
+            options.onStart?.();
           }
-        }, 950);
+        }
+      );
+
+      if (sessionId !== activeSessionId || status === "cancelled") {
+        clearActiveAudio();
+        options.onEnd?.();
+        return;
       }
-
-      // Safety watchdog in case browser drops speechSynthesis silently without onend/onerror
-      const maxChunkMs = Math.max(7000, Math.round(chunk.length * 140));
-      safetyWatchdogTimer = setTimeout(() => {
-        if (sessionId === activeSessionId) {
-          speakNext();
-        }
-      }, maxChunkMs);
-
-      utterance.onstart = () => {
-        if (sessionId !== activeSessionId) return;
-        if (startProbeTimer) {
-          clearTimeout(startProbeTimer);
-          startProbeTimer = null;
-        }
-        if (!started) {
-          started = true;
-          options.onStart?.();
-        }
-      };
-
-      utterance.onend = () => {
-        if (sessionId !== activeSessionId) return;
-        speakNext();
-      };
-
-      utterance.onerror = (ev) => {
-        if (sessionId !== activeSessionId) return;
-        const errCode = (ev as SpeechSynthesisErrorEvent).error || "";
-        if (errCode === "canceled" || errCode === "interrupted") {
-          clearActiveAudio();
-          options.onEnd?.();
-          return;
-        }
-        if (!started) {
-          recoverWithNeural();
-          return;
-        }
-        speakNext();
-      };
-
-      try {
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        if (!started) {
-          recoverWithNeural();
-        } else {
-          clearActiveAudio();
-          options.onEnd?.();
-        }
+      if (status === "stalled") {
+        recoverWithNeural();
+        return;
       }
+      void speakNext();
     };
 
-    // Short delay after cancel() avoids Chrome's silent-drop bug when switching languages quickly
     startDelayTimer = setTimeout(() => {
-      if (sessionId === activeSessionId) speakNext();
+      if (sessionId === activeSessionId) void speakNext();
     }, 60);
   };
 

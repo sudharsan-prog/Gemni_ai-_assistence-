@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Download, RotateCcw, Upload, Volume2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, RefreshCw, RotateCcw, Upload, Volume2 } from "lucide-react";
+import { downloadTextFile } from "../lib/storage";
 import {
+  buildTamilVoiceSample,
   getFemaleOnlyVoices,
   INDIAN_NEURAL_VOICE_URI,
+  inspectInstalledVoices,
   isIndianFemaleVoice,
   isLikelyFemaleVoice,
   isSpeechSynthesisSupported,
@@ -16,6 +19,7 @@ import type {
   JarvisPreferences,
   SupportedLang,
   ThinkingLevel,
+  VoiceEngineMode,
 } from "../types/jarvis";
 
 interface SettingsViewProps {
@@ -33,9 +37,11 @@ export function SettingsView({
   onImportSnapshot,
   onResetAllData,
 }: SettingsViewProps) {
+  const [allBrowserVoices, setAllBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [downloadingBridge, setDownloadingBridge] = useState(false);
   const [ollamaChecking, setOllamaChecking] = useState(false);
   const [ollamaStatus, setOllamaStatus] = useState<{
     ok: boolean;
@@ -43,6 +49,18 @@ export function SettingsView({
     models: string[];
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const voicePackageSummary = useMemo(
+    () => inspectInstalledVoices(allBrowserVoices),
+    [allBrowserVoices]
+  );
+
+  const refreshBrowserVoices = () => {
+    if (!isSpeechSynthesisSupported()) return;
+    const raw = window.speechSynthesis.getVoices();
+    setAllBrowserVoices(raw);
+    setVoices(getFemaleOnlyVoices(raw));
+  };
 
   const handleCheckOllama = async () => {
     setOllamaChecking(true);
@@ -92,7 +110,9 @@ export function SettingsView({
   useEffect(() => {
     if (!isSpeechSynthesisSupported()) return;
     const loadVoices = () => {
-      setVoices(getFemaleOnlyVoices(window.speechSynthesis.getVoices()));
+      const raw = window.speechSynthesis.getVoices();
+      setAllBrowserVoices(raw);
+      setVoices(getFemaleOnlyVoices(raw));
     };
     loadVoices();
     window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
@@ -114,7 +134,7 @@ export function SettingsView({
     const name = preferences.userName.trim() || "Sudharsan";
     const sample =
       preferences.language === "ta"
-        ? `வணக்கம் ${name}! நான் உங்கள் நண்பி ${preferences.assistantName || "ஜார்விஸ்"}.`
+        ? buildTamilVoiceSample(name, preferences.assistantName)
         : preferences.language === "ml"
         ? `നമസ്കാരം ${name}! ഞാൻ ${preferences.assistantName || "ജാർവിസ്"} ആണ്.`
         : preferences.language === "kn"
@@ -126,9 +146,50 @@ export function SettingsView({
     speakText(sample, {
       voiceURI: preferences.voiceURI,
       lang: preferences.language,
+      engine: preferences.voiceEngine || "auto",
       rate: preferences.speechRate,
       pitch: preferences.speechPitch,
     });
+  };
+
+  const handleTestTamilVoice = () => {
+    unlockVoicePlayback();
+    const sample = buildTamilVoiceSample(
+      preferences.userName,
+      preferences.assistantName
+    );
+    speakText(sample, {
+      voiceURI: preferences.voiceURI,
+      lang: "ta",
+      engine: preferences.voiceEngine || "auto",
+      rate: preferences.speechRate,
+      pitch: preferences.speechPitch,
+    });
+  };
+
+  const handleDownloadLocalSpeechBridge = async () => {
+    setDownloadingBridge(true);
+    try {
+      const res = await fetch("/api/jarvis/local-bridge-script");
+      const data = (await res.json()) as {
+        filename?: string;
+        script?: string;
+      };
+      if (res.ok && data.script) {
+        downloadTextFile(
+          data.filename || "jarvis_local_bridge.py",
+          data.script,
+          "text/x-python;charset=utf-8"
+        );
+        setStatusNote(
+          "Downloaded jarvis_local_bridge.py with offline Tamil/local speech commands (voices & speak)."
+        );
+      }
+    } catch {
+      setStatusNote("Failed to download jarvis_local_bridge.py.");
+    } finally {
+      setDownloadingBridge(false);
+    }
   };
 
   return (
@@ -474,28 +535,31 @@ export function SettingsView({
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                Hands-free conversation loop
+                Always-on wake listening (&ldquo;Hey Jarvis&rdquo;)
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400">
-                Automatically listen again after she finishes speaking.
+                Listen for &ldquo;Hey Jarvis&rdquo; automatically. Turning this off saves Mic off across reloads.
               </div>
             </div>
             <button
               type="button"
               role="switch"
-              aria-checked={preferences.handsFree}
+              aria-checked={!preferences.wakeMicOff}
               onClick={() =>
-                onUpdatePreferences({ handsFree: !preferences.handsFree })
+                onUpdatePreferences({
+                  wakeMicOff: !preferences.wakeMicOff,
+                  handsFree: preferences.wakeMicOff,
+                })
               }
               className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
-                preferences.handsFree
+                !preferences.wakeMicOff
                   ? "bg-blue-600"
                   : "bg-slate-300 dark:bg-white/[0.15]"
               }`}
             >
               <span
                 className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
-                  preferences.handsFree ? "translate-x-6" : "translate-x-1"
+                  !preferences.wakeMicOff ? "translate-x-6" : "translate-x-1"
                 }`}
               />
             </button>
@@ -572,14 +636,109 @@ export function SettingsView({
               </label>
             </div>
 
-            <button
-              type="button"
-              onClick={handleTestVoice}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>Preview female voice</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+              <div>
+                <div className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                  Speech engine mode
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Choose Auto (best available), Local Device Speech (offline zero-quota), or Cloud Neural Female.
+                </div>
+              </div>
+              <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-white/[0.06]">
+                {(
+                  [
+                    { id: "auto", label: "Auto" },
+                    { id: "local", label: "Local Device" },
+                    { id: "neural", label: "Neural Cloud" },
+                  ] as Array<{ id: VoiceEngineMode; label: string }>
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => onUpdatePreferences({ voiceEngine: mode.id })}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      (preferences.voiceEngine || "auto") === mode.id
+                        ? "bg-white dark:bg-[#0D2B54]/85 text-slate-900 dark:text-white shadow-sm"
+                        : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/60 dark:bg-[#071936]/55 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium text-slate-900 dark:text-white">
+                    Tamil (ta-IN) &amp; Local Voice Packages
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    {voicePackageSummary.tamilVoices.length} Tamil voices ·{" "}
+                    {voicePackageSummary.offlineLocalVoices} offline device voices ·{" "}
+                    {voicePackageSummary.totalVoices} total browser voices
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={refreshBrowserVoices}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Refresh voices</span>
+                </button>
+              </div>
+
+              <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {voicePackageSummary.tamilFemaleVoices.length > 0 ? (
+                  <span>
+                    Active Tamil female voices:{" "}
+                    <strong className="text-slate-900 dark:text-white">
+                      {voicePackageSummary.tamilFemaleVoices.map((v) => v.name).join(", ")}
+                    </strong>
+                    .
+                  </span>
+                ) : (
+                  <span>
+                    No native browser Tamil voice detected on this OS yet — Neural Cloud fallback (Gemini Kore ta-IN) handles Tamil automatically, or install Windows Tamil Speech (Pallavi) / run our Python local speech bridge.
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleTestVoice}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Preview active voice</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleTestTamilVoice}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-sky-600 text-white hover:bg-sky-700 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Test Tamil (ta-IN) voice</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={downloadingBridge}
+                  onClick={() => void handleDownloadLocalSpeechBridge()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 bg-white/75 dark:bg-[#071936]/68 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {downloadingBridge ? "Downloading..." : "Download Python local speech bridge"}
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 

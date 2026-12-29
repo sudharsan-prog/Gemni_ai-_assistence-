@@ -6,6 +6,7 @@ export type ViewId =
   | "cooking"
   | "finance"
   | "bookings"
+  | "trip"
   | "video"
   | "buddy"
   | "translator"
@@ -46,6 +47,7 @@ export type Priority = "low" | "medium" | "high";
 export type ThinkingLevel = "low" | "medium" | "high";
 export type GeminiTextModel = "gemini-3.5-flash-lite" | "gemini-helium" | "gemini-4-hydrogen";
 export type ThemeMode = "dark" | "light";
+export type VoiceEngineMode = "auto" | "local" | "neural";
 
 export interface TaskItem {
   id: string;
@@ -335,6 +337,27 @@ export interface NewsBriefing {
   fetchedAt: number;
 }
 
+export interface TripPlaceLink {
+  title: string;
+  url: string;
+  reviewSnippets?: string[];
+}
+
+export type TripTravelMode = "DRIVING" | "TWO_WHEELER" | "TRANSIT" | "WALKING";
+
+export interface TripPlanResult {
+  id: string;
+  query: string;
+  origin: string;
+  destination: string;
+  stops: string[];
+  travelMode: TripTravelMode;
+  days: number;
+  itineraryMarkdown: string;
+  places: TripPlaceLink[];
+  createdAt: number;
+}
+
 export type AgentCardPayload =
   | {
       kind: "amazon";
@@ -354,6 +377,7 @@ export type AgentCardPayload =
       condition?: string;
       humidity?: string;
       wind?: string;
+      fetchedAt?: number;
       sources: WebSource[];
     }
   | {
@@ -393,6 +417,10 @@ export type AgentCardPayload =
   | {
       kind: "booking";
       booking: BookingItem;
+    }
+  | {
+      kind: "trip";
+      plan: TripPlanResult;
     }
   | {
       kind: "video";
@@ -463,6 +491,15 @@ export interface QuickCommand {
   spoken: string;
 }
 
+export type MicStatus =
+  | "standby"
+  | "listening"
+  | "thinking"
+  | "speaking"
+  | "off"
+  | "blocked"
+  | "unsupported";
+
 export interface JarvisPreferences {
   assistantName: string;
   userName: string;
@@ -473,7 +510,9 @@ export interface JarvisPreferences {
   thinkingLevel: ThinkingLevel;
   speakReplies: boolean;
   handsFree: boolean;
+  wakeMicOff: boolean;
   voiceURI: string;
+  voiceEngine: VoiceEngineMode;
   speechRate: number;
   speechPitch: number;
   defaultMarketplace: "amazon.in" | "amazon.com";

@@ -84,7 +84,11 @@ function extractSources(steps: unknown[]): Array<{ url: string; title?: string }
       for (const block of step.content) {
         if (block && block.type === "text" && Array.isArray(block.annotations)) {
           for (const ann of block.annotations) {
-            if (ann.type === "url_citation" && ann.url && !map.has(ann.url)) {
+            if (
+              (ann.type === "url_citation" || ann.type === "place_citation") &&
+              ann.url &&
+              !map.has(ann.url)
+            ) {
               map.set(ann.url, { url: ann.url, title: ann.title });
             }
           }
@@ -93,6 +97,79 @@ function extractSources(steps: unknown[]): Array<{ url: string; title?: string }
     }
   }
   return Array.from(map.values());
+}
+
+function extractGoogleMapsPlaces(
+  steps: unknown[]
+): Array<{ title: string; url: string; reviewSnippets: string[] }> {
+  const placeMap = new Map<
+    string,
+    { title: string; url: string; reviewSnippets: string[] }
+  >();
+
+  for (const rawStep of steps) {
+    if (!rawStep || typeof rawStep !== "object") continue;
+    const step = rawStep as {
+      type?: string;
+      places?: Array<{
+        name?: string;
+        title?: string;
+        url?: string;
+        uri?: string;
+        review_snippets?: string[];
+      }>;
+      content?: Array<{
+        type?: string;
+        annotations?: Array<{
+          type?: string;
+          url?: string;
+          title?: string;
+          name?: string;
+        }>;
+      }>;
+    };
+
+    if (step.type === "google_maps_result" && Array.isArray(step.places)) {
+      for (const p of step.places) {
+        const url = (p.url || p.uri || "").trim();
+        const title = (p.name || p.title || "Google Maps Place").trim();
+        if (!url || !/^https?:\/\//i.test(url)) continue;
+        const snippets = Array.isArray(p.review_snippets)
+          ? p.review_snippets.map((s) => String(s).trim()).filter(Boolean).slice(0, 3)
+          : [];
+        const existing = placeMap.get(url);
+        if (!existing) {
+          placeMap.set(url, { title, url, reviewSnippets: snippets });
+        } else if (snippets.length > 0 && existing.reviewSnippets.length === 0) {
+          existing.reviewSnippets = snippets;
+        }
+      }
+    }
+
+    if (step.type === "model_output" && Array.isArray(step.content)) {
+      for (const block of step.content) {
+        if (block && block.type === "text" && Array.isArray(block.annotations)) {
+          for (const ann of block.annotations) {
+            if (
+              (ann.type === "place_citation" || ann.type === "url_citation") &&
+              ann.url &&
+              /^https?:\/\//i.test(ann.url)
+            ) {
+              if (!placeMap.has(ann.url)) {
+                placeMap.set(ann.url, {
+                  title: (ann.title || ann.name || "Google Maps Place").trim(),
+                  url: ann.url,
+                  reviewSnippets: [],
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return Array.from(placeMap.values());
 }
 
 function redactServerSecrets(text: string): string {
@@ -733,7 +810,7 @@ async function createInteractionWithFallback(
       ...(genCfg
         ? (() => {
             const restCfg = { ...genCfg };
-            if (restCfg.thinking_level === "low" || !supportsThinking) {
+            if (!supportsThinking) {
               delete restCfg.thinking_level;
             }
             return Object.keys(restCfg).length > 0 ? { generation_config: restCfg } : {};
@@ -760,6 +837,124 @@ async function createInteractionWithFallback(
   }
 
   throw lastErr || new Error("Unable to contact Gemini API.");
+}
+
+function shouldUseWebSearch(rawInputText: string, hasToolResultStep: boolean): boolean {
+  if (hasToolResultStep) return false;
+  const text = rawInputText.toLowerCase();
+
+  // Explicit request to search the web or check live/current external facts
+  if (
+    /\b(search (?:the )?(?:web|google|online)|look up online|google this|latest news|breaking news|current price|right now|live rate|live price|live score)\b/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+
+  // Skip search for strictly local / offline / evergreen conceptual tasks
+  const clearlyEvergreenOrLocal =
+    /\b(pending tasks?|add (?:a )?task|complete task|delete task|set (?:a )?timer|countdown|alarm|calculate|convert\s+\d|how many \w+ in \d|unit conversion|base64|sha-?256|format json|python|power\s?bi|sql|dax|javascript|typescript|recipe|cook|biryani|sambar|dosa|chutney)\b/i.test(
+      text
+    ) && !/\b(latest|today'?s news|current version|2025|2026|release|weather|gold|silver|rate|price)\b/i.test(text);
+  if (clearlyEvergreenOrLocal) {
+    return false;
+  }
+
+  // Domains that genuinely require current / real-time web information
+  return /\b(weather|forecast|temperature|rain|humidity|aqi|climate today|news|headline|headlines|gold rate|gold price|silver rate|silver price|xau|xag|sovereign|22k|24k|forex|exchange rate|usd to inr|stock price|share price|nifty|sensex|crypto|bitcoin|amazon price|buy online|job openings?|hiring now|vacancy|vacancies|latest|newest|current|recent|trending|this week|this month|2025|2026|who won|match score|cricket score|tnreginet|patta|chitta|ec status|guideline value|dtcp|cmda)\b/i.test(
+    text
+  );
+}
+
+const ollamaShowCache = new Map<string, { supportsThinking: boolean; expiresAt: number }>();
+
+async function checkOllamaSupportsThinking(cleanUrl: string, model: string): Promise<boolean> {
+  const key = `${cleanUrl}::${model}`;
+  const cached = ollamaShowCache.get(key);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.supportsThinking;
+  }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2200);
+  try {
+    const resp = await fetch(`${cleanUrl}/api/show`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model }),
+      signal: ctrl.signal,
+    });
+    if (!resp.ok) {
+      ollamaShowCache.set(key, { supportsThinking: false, expiresAt: Date.now() + 60_000 });
+      return false;
+    }
+    const data = (await resp.json()) as {
+      capabilities?: unknown[];
+      thinking?: unknown;
+    };
+    const supportsThinking =
+      (Array.isArray(data.capabilities) && data.capabilities.includes("thinking")) ||
+      Boolean(data.thinking);
+    ollamaShowCache.set(key, {
+      supportsThinking,
+      expiresAt: Date.now() + 10 * 60_000,
+    });
+    return supportsThinking;
+  } catch {
+    ollamaShowCache.set(key, { supportsThinking: false, expiresAt: Date.now() + 45_000 });
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function warmOllamaModel(cleanUrl: string, model: string): Promise<void> {
+  if (!model || !/^https?:\/\//i.test(cleanUrl)) return;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4500);
+  try {
+    await fetch(`${cleanUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [],
+        stream: false,
+        keep_alive: "30m",
+      }),
+      signal: ctrl.signal,
+    });
+    void checkOllamaSupportsThinking(cleanUrl, model);
+  } catch {
+    // Silent no-op when Ollama is not running locally
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function warmDefaultOllamaAtStartup(): Promise<void> {
+  const defaultUrl = (process.env.OLLAMA_URL || "http://localhost:11434").trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(defaultUrl)) return;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 1800);
+  try {
+    const tagsRes = await fetch(`${defaultUrl}/api/tags`, { signal: ctrl.signal });
+    if (!tagsRes.ok) return;
+    const data = (await tagsRes.json()) as { models?: Array<{ name?: string }> };
+    const installed = Array.isArray(data.models)
+      ? data.models.map((m) => String(m.name || "").trim()).filter(Boolean)
+      : [];
+    if (installed.length === 0) return;
+    const preferredEnv = (process.env.OLLAMA_MODEL || "").trim();
+    const targetModel = preferredEnv && installed.includes(preferredEnv) ? preferredEnv : installed[0];
+    await warmOllamaModel(defaultUrl, targetModel);
+    console.log(`Warmed Ollama model: ${targetModel}`);
+  } catch {
+    // Ignore when local Ollama is offline
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function createServer() {
@@ -798,6 +993,11 @@ async function createServer() {
     }
 
     const recentUpdates = [
+      {
+        name: "Tamil & Local Voice Speech Pack",
+        version: "ta-IN + Local SAPI / Edge-TTS",
+        feature: "Microsoft Pallavi / Google தமிழ் detection, Tamil number/unit normalization, Auto/Local/Neural engine mode & jarvis_local_bridge.py speech commands",
+      },
       {
         name: "@mediapipe/tasks-vision",
         version: dependencies["@mediapipe/tasks-vision"] || "^1.5.0",
@@ -1517,7 +1717,7 @@ async function createServer() {
   // 8. Check local Ollama connection & installed models
   app.post("/api/jarvis/ollama/status", async (req: Request, res: Response) => {
     try {
-      const body = (req.body || {}) as { ollamaUrl?: string };
+      const body = (req.body || {}) as { ollamaUrl?: string; ollamaModel?: string };
       const rawUrl = (body.ollamaUrl || "http://localhost:11434").trim().replace(/\/+$/, "");
       if (!/^https?:\/\//i.test(rawUrl)) {
         res.status(400).json({ error: "Ollama URL must start with http:// or https://." });
@@ -1534,6 +1734,11 @@ async function createServer() {
         const models = Array.isArray(data.models)
           ? data.models.map((m) => String(m.name || "")).filter(Boolean)
           : [];
+        if (models.length > 0) {
+          const target =
+            body.ollamaModel && models.includes(body.ollamaModel) ? body.ollamaModel : models[0];
+          void warmOllamaModel(rawUrl, target);
+        }
         res.json({ ok: true, url: rawUrl, models });
       } finally {
         clearTimeout(timeout);
@@ -1830,10 +2035,11 @@ if __name__ == "__main__":
   // Live Gold, Silver & USD/INR API proxy (free no-key endpoints with 60s cache)
   let cachedGold: { data: Record<string, unknown>; expiresAt: number } | null = null;
 
-  app.get("/api/jarvis/finance/live", async (_req: Request, res: Response) => {
+  app.get("/api/jarvis/finance/live", async (req: Request, res: Response) => {
     try {
-      if (cachedGold && Date.now() < cachedGold.expiresAt) {
-        res.json(cachedGold.data);
+      const forceRefresh = req.query.refresh === "1" || req.query.force === "true";
+      if (!forceRefresh && cachedGold && Date.now() < cachedGold.expiresAt) {
+        res.json({ ...cachedGold.data, cached: true });
         return;
       }
 
@@ -2385,128 +2591,392 @@ ${officialOnly ? "Important: Explicitly note in risks/limitations that this is g
     }
   });
 
-  // Today's live news headlines via Google Search grounding
+  // Today's live news headlines via fast RSS + Gemini synthesis (3-minute TTL cache)
+  const newsCache = new Map<string, { data: Record<string, unknown>; expiresAt: number }>();
+
+  function decodeXmlEntities(raw: string): string {
+    return raw
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n) || 32))
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  async function fetchLiveRssItems(category: string, customQuery: string) {
+    const feedMap: Record<string, Array<{ label: string; url: string }>> = {
+      India: [
+        { label: "Times of India", url: "https://timesofindia.indiatimes.com/rssfeedstopstories.cms" },
+        { label: "BBC India", url: "https://feeds.bbci.co.uk/news/world/asia/india/rss.xml" },
+      ],
+      "Tamil Nadu": [
+        { label: "The Hindu TN", url: "https://www.thehindu.com/news/national/tamil-nadu/feeder/default.rss" },
+        { label: "ToI Chennai", url: "https://timesofindia.indiatimes.com/rssfeeds/-2128819658.cms" },
+      ],
+      "Business & Gold": [
+        { label: "Economic Times", url: "https://economictimes.indiatimes.com/rssfeedstopstories.cms" },
+        { label: "BBC Business", url: "https://feeds.bbci.co.uk/news/business/rss.xml" },
+      ],
+      "Tech & AI": [
+        { label: "ToI Tech", url: "https://timesofindia.indiatimes.com/rssfeeds/66949542.cms" },
+        { label: "BBC Tech", url: "https://feeds.bbci.co.uk/news/technology/rss.xml" },
+      ],
+      World: [
+        { label: "BBC World", url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
+      ],
+      Sports: [
+        { label: "BBC Sport", url: "https://feeds.bbci.co.uk/sport/rss.xml" },
+        { label: "ToI Sports", url: "https://timesofindia.indiatimes.com/rssfeeds/4719148.cms" },
+      ],
+      Health: [
+        { label: "BBC Health", url: "https://feeds.bbci.co.uk/news/health/rss.xml" },
+      ],
+    };
+
+    const selected = customQuery
+      ? [
+          ...(feedMap[category] || []),
+          { label: "Times of India", url: "https://timesofindia.indiatimes.com/rssfeedstopstories.cms" },
+          { label: "Economic Times", url: "https://economictimes.indiatimes.com/rssfeedstopstories.cms" },
+          { label: "BBC World", url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
+        ]
+      : feedMap[category] || feedMap.India;
+
+    const dedupFeeds = selected.filter(
+      (f, idx) => selected.findIndex((x) => x.url === f.url) === idx
+    );
+
+    const results = await Promise.allSettled(
+      dedupFeeds.map(async (f) => {
+        const resp = await fetch(f.url, { signal: AbortSignal.timeout(4000) });
+        if (!resp.ok) return [];
+        const xml = await resp.text();
+        const items: Array<{
+          title: string;
+          summary: string;
+          sourceLabel: string;
+          sourceUrl?: string;
+        }> = [];
+        const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+        let m: RegExpExecArray | null;
+        while ((m = itemRe.exec(xml)) !== null && items.length < 15) {
+          const block = m[1];
+          const titleM = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(block);
+          const descM = /<description[^>]*>([\s\S]*?)<\/description>/i.exec(block);
+          const linkM = /<link[^>]*>([\s\S]*?)<\/link>/i.exec(block);
+          const title = titleM ? decodeXmlEntities(titleM[1]) : "";
+          const summary = descM ? decodeXmlEntities(descM[1]) : "";
+          const linkRaw = linkM ? decodeXmlEntities(linkM[1]) : "";
+          const sourceUrl = /^https?:\/\//i.test(linkRaw) ? linkRaw : undefined;
+          if (title) {
+            items.push({ title, summary, sourceLabel: f.label, sourceUrl });
+          }
+        }
+        return items;
+      })
+    );
+
+    const allItems = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+    const terms = customQuery
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+    const filtered = terms.length
+      ? allItems.filter((it) =>
+          terms.some(
+            (term) =>
+              it.title.toLowerCase().includes(term) ||
+              it.summary.toLowerCase().includes(term)
+          )
+        )
+      : allItems;
+
+    return (filtered.length > 0 ? filtered : allItems).slice(0, 8);
+  }
+
   app.post("/api/jarvis/news", async (req: Request, res: Response) => {
     try {
       const body = (req.body || {}) as {
         category?: string;
         query?: string;
         language?: string;
+        forceRefresh?: boolean;
       };
       const category = (body.category || "India").trim();
       const customQuery = (body.query || "").trim();
-      const targetLang = LANG_NAMES[body.language || "en"] || "English";
-      const ai = getGeminiClient();
+      const langCode = body.language || "en";
+      const targetLang = LANG_NAMES[langCode] || "English";
+      const cacheKey = `${category.toLowerCase()}::${customQuery.toLowerCase()}::${langCode}`;
 
-      const topic = customQuery
-        ? `latest today's news about: ${customQuery}`
-        : `top breaking news headlines today for ${category}${category === "Tamil Nadu" || category === "India" || category === "Business & Gold" ? " (including gold rate/market news when relevant)" : ""}`;
+      if (!body.forceRefresh) {
+        const cached = newsCache.get(cacheKey);
+        if (cached && Date.now() < cached.expiresAt) {
+          res.json({ ...cached.data, cached: true });
+          return;
+        }
+      }
 
-      const searchTurn = await createInteractionWithFallback(ai, {
-        input: `Search live for ${topic}. Collect today's most important factual stories with sources and URLs.`,
-        tools: [{ type: "google_search" }],
-        generation_config: { thinking_level: "low" },
-        store: false,
-      });
+      const rssItems = await fetchLiveRssItems(category, customQuery);
+      const sources = rssItems
+        .filter((it) => Boolean(it.sourceUrl))
+        .slice(0, 6)
+        .map((it) => ({ url: it.sourceUrl!, title: it.title }));
 
-      const steps = Array.isArray(searchTurn.steps) ? searchTurn.steps : [];
-      const sources = extractSources(steps);
-      const evidence = (searchTurn.output_text || "").trim();
+      let overview = rssItems.length
+        ? `Top ${customQuery || category} stories right now: ${rssItems
+            .slice(0, 3)
+            .map((it) => it.title)
+            .join(". ")}.`
+        : `No live headlines retrieved right now for ${customQuery || category}.`;
+      let headlines = rssItems;
 
-      const jsonTurn = await createInteractionWithFallback(ai, {
-        model: "gemini-helium",
-        input: `Using ONLY the live news context below, return today's news briefing in ${targetLang}.
-Category: ${customQuery || category}
-Evidence:
-${evidence || "(limited live news context found)"}`,
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: {
-            type: "object",
-            properties: {
-              overview: { type: "string" },
-              headlines: {
-                type: "array",
-                items: {
+      if (rssItems.length > 0) {
+        try {
+          const ai = getGeminiClient();
+          const digest = rssItems
+            .map((it, idx) => `${idx + 1}. [${it.sourceLabel}] ${it.title} — ${it.summary}`)
+            .join("\n");
+          const jsonTurn = await createInteractionWithFallback(
+            ai,
+            {
+              model: "gemini-3.5-flash-lite",
+              input: `Summarize and translate these live ${customQuery || category} headlines into natural ${targetLang}. Keep URLs and source names accurate.\n\n${digest}`,
+              response_format: {
+                type: "text",
+                mime_type: "application/json",
+                schema: {
                   type: "object",
                   properties: {
-                    title: { type: "string" },
-                    summary: { type: "string" },
-                    sourceLabel: { type: "string" },
-                    sourceUrl: { type: "string" },
+                    overview: { type: "string" },
+                    headlines: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          title: { type: "string" },
+                          summary: { type: "string" },
+                          sourceLabel: { type: "string" },
+                        },
+                        required: ["title", "summary"],
+                      },
+                    },
                   },
-                  required: ["title", "summary"],
+                  required: ["overview", "headlines"],
                 },
               },
+              store: false,
             },
-            required: ["overview", "headlines"],
-          },
-        },
-        generation_config: { thinking_level: "low" },
-        store: false,
-      });
+            { models: ["gemini-3.5-flash-lite", "gemini-helium"], timeoutMs: 8000 }
+          );
 
-      const parsed = JSON.parse((jsonTurn.output_text || "{}").trim()) as {
-        overview?: string;
-        headlines?: Array<{
-          title?: string;
-          summary?: string;
-          sourceLabel?: string;
-          sourceUrl?: string;
-        }>;
-      };
+          const parsed = JSON.parse((jsonTurn.output_text || "{}").trim()) as {
+            overview?: string;
+            headlines?: Array<{ title?: string; summary?: string; sourceLabel?: string }>;
+          };
+          if (parsed.overview) overview = String(parsed.overview);
+          if (Array.isArray(parsed.headlines) && parsed.headlines.length > 0) {
+            headlines = parsed.headlines.slice(0, 8).map((h, i) => ({
+              title: String(h.title || rssItems[i]?.title || ""),
+              summary: String(h.summary || rssItems[i]?.summary || ""),
+              sourceLabel: String(h.sourceLabel || rssItems[i]?.sourceLabel || "News"),
+              sourceUrl: rssItems[i]?.sourceUrl,
+            }));
+          }
+        } catch {
+          // Keep direct RSS items if Gemini summarization is unavailable or slow
+        }
+      }
 
-      res.json({
+      const payload = {
         category: customQuery || category,
-        overview: String(parsed.overview || ""),
-        headlines: Array.isArray(parsed.headlines)
-          ? parsed.headlines.slice(0, 8).map((h) => ({
-              title: String(h.title || ""),
-              summary: String(h.summary || ""),
-              sourceLabel: h.sourceLabel ? String(h.sourceLabel) : undefined,
-              sourceUrl:
-                h.sourceUrl && /^https?:\/\//i.test(h.sourceUrl)
-                  ? String(h.sourceUrl)
-                  : undefined,
-            }))
-          : [],
+        overview,
+        headlines: headlines.slice(0, 8).map((h) => ({
+          title: String(h.title || ""),
+          summary: String(h.summary || ""),
+          sourceLabel: h.sourceLabel ? String(h.sourceLabel) : undefined,
+          sourceUrl:
+            h.sourceUrl && /^https?:\/\//i.test(h.sourceUrl) ? String(h.sourceUrl) : undefined,
+        })),
         sources,
         fetchedAt: Date.now(),
-      });
+        cached: false,
+      };
+
+      if (newsCache.size >= 24) {
+        const firstKey = newsCache.keys().next().value;
+        if (firstKey) newsCache.delete(firstKey);
+      }
+      newsCache.set(cacheKey, { data: payload, expiresAt: Date.now() + 180_000 });
+      res.json(payload);
     } catch (err) {
       const formatted = formatApiError(err);
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
 
-  // Downloadable Local Python Companion script combining Ollama_Friday_ai + running windows inspection
+  // Live weather endpoint via Open-Meteo (5-minute TTL cache)
+  const weatherCache = new Map<string, { data: Record<string, unknown>; expiresAt: number }>();
+
+  function describeWmoWeatherCode(code: number): string {
+    if (code === 0) return "Clear sky";
+    if (code <= 2) return "Partly cloudy";
+    if (code === 3) return "Overcast";
+    if (code === 45 || code === 48) return "Foggy";
+    if (code >= 51 && code <= 57) return "Light drizzle";
+    if (code >= 61 && code <= 67) return "Rain";
+    if (code >= 71 && code <= 77) return "Snow";
+    if (code >= 80 && code <= 82) return "Rain showers";
+    if (code >= 95) return "Thunderstorm";
+    return "Fair weather";
+  }
+
+  app.post("/api/jarvis/weather", async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as {
+        location?: string;
+        language?: string;
+        forceRefresh?: boolean;
+      };
+      const rawLocation = (body.location || "Chennai").trim();
+      const locationQuery = /^(india|local area|here)$/i.test(rawLocation) ? "Chennai" : rawLocation;
+      const langCode = body.language || "en";
+      const targetLang = LANG_NAMES[langCode] || "English";
+      const cacheKey = `${locationQuery.toLowerCase()}::${langCode}`;
+
+      if (!body.forceRefresh) {
+        const cached = weatherCache.get(cacheKey);
+        if (cached && Date.now() < cached.expiresAt) {
+          res.json({ ...cached.data, cached: true });
+          return;
+        }
+      }
+
+      const geoRes = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(locationQuery)}&count=1`,
+        { signal: AbortSignal.timeout(4500) }
+      );
+      if (!geoRes.ok) {
+        throw new Error(`Could not look up location '${locationQuery}'.`);
+      }
+      const geoData = (await geoRes.json()) as {
+        results?: Array<{ name?: string; country?: string; latitude?: number; longitude?: number }>;
+      };
+      const place = geoData.results?.[0];
+      if (!place || typeof place.latitude !== "number" || typeof place.longitude !== "number") {
+        throw new Error(`Location '${locationQuery}' not found.`);
+      }
+
+      const wxRes = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code`,
+        { signal: AbortSignal.timeout(4500) }
+      );
+      if (!wxRes.ok) {
+        throw new Error("Live weather service returned an error.");
+      }
+      const wxData = (await wxRes.json()) as {
+        current?: {
+          temperature_2m?: number;
+          relative_humidity_2m?: number;
+          wind_speed_10m?: number;
+          weather_code?: number;
+        };
+      };
+      const cur = wxData.current || {};
+      const resolvedLocation = place.country ? `${place.name}, ${place.country}` : (place.name || locationQuery);
+      const temperature =
+        typeof cur.temperature_2m === "number" ? `${Math.round(cur.temperature_2m)}°C` : undefined;
+      const condition =
+        typeof cur.weather_code === "number" ? describeWmoWeatherCode(cur.weather_code) : "Clear";
+      const humidity =
+        typeof cur.relative_humidity_2m === "number" ? `${Math.round(cur.relative_humidity_2m)}%` : undefined;
+      const wind =
+        typeof cur.wind_speed_10m === "number" ? `${Math.round(cur.wind_speed_10m)} km/h` : undefined;
+
+      let summary = `Current weather in ${resolvedLocation}: ${temperature || "N/A"}, ${condition.toLowerCase()}${humidity ? `, humidity ${humidity}` : ""}${wind ? `, wind ${wind}` : ""}.`;
+      let localizedCondition = condition;
+
+      if (langCode !== "en") {
+        try {
+          const ai = getGeminiClient();
+          const tr = await createInteractionWithFallback(
+            ai,
+            {
+              model: "gemini-3.5-flash-lite",
+              input: `Translate this short weather summary naturally into ${targetLang}:\n${summary}`,
+              store: false,
+            },
+            { models: ["gemini-3.5-flash-lite"], timeoutMs: 4000 }
+          );
+          if (tr.output_text?.trim()) {
+            summary = tr.output_text.trim();
+            localizedCondition = condition;
+          }
+        } catch {
+          // Keep clean English summary if translation is unavailable
+        }
+      }
+
+      const payload = {
+        location: resolvedLocation,
+        temperature,
+        condition: localizedCondition,
+        humidity,
+        wind,
+        summary,
+        sources: [{ url: "https://open-meteo.com/", title: "Open-Meteo Live Weather" }],
+        fetchedAt: Date.now(),
+        cached: false,
+      };
+
+      if (weatherCache.size >= 30) {
+        const oldestKey = weatherCache.keys().next().value;
+        if (oldestKey) weatherCache.delete(oldestKey);
+      }
+      weatherCache.set(cacheKey, { data: payload, expiresAt: Date.now() + 300_000 });
+      res.json(payload);
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // Downloadable Local Python Companion script combining Ollama_Friday_ai + running windows + local Tamil speech
   app.get("/api/jarvis/local-bridge-script", (_req: Request, res: Response) => {
-    const script = `"""Jarvis Local Windows Companion (System Monitor + Running Apps + Audio/Brightness + Wake Word)
+    const script = `"""Jarvis Local Windows Companion (System Monitor + Running Apps + Audio/Brightness + Offline Tamil Speech + Wake Word)
 Adds native desktop abilities browsers cannot run directly:
   1. System Monitor (CPU / RAM / Disk / NVIDIA GPU via psutil)
   2. Running Apps & Open Windows Inspector (for end-to-end PC awareness)
-  3. Windows Brightness control (screen_brightness_control)
-  4. Windows Master Volume & Mute (pycaw)
-  5. Offline "Hey Jarvis" Wake Word (openWakeWord)
+  3. Local Voice Speech Package & Tamil (ta-IN) TTS (offline pyttsx3 SAPI + edge-tts ta-IN-PallaviNeural)
+  4. Windows Brightness control (screen_brightness_control)
+  5. Windows Master Volume & Mute (pycaw)
+  6. Offline "Hey Jarvis" Wake Word (openWakeWord)
 
 Install once in VS Code terminal:
-  pip install psutil screen-brightness-control pycaw comtypes openwakeword sounddevice numpy
+  pip install psutil screen-brightness-control pycaw comtypes openwakeword sounddevice numpy pyttsx3 edge-tts
 
 Run:
   python jarvis_local_bridge.py status
   python jarvis_local_bridge.py apps
+  python jarvis_local_bridge.py voices
+  python jarvis_local_bridge.py speak "Vanakkam Sudharsan! Tamil voice ready." --lang ta
   python jarvis_local_bridge.py brightness 60
   python jarvis_local_bridge.py volume 40
   python jarvis_local_bridge.py mute
   python jarvis_local_bridge.py wake
 """
+import asyncio
 import json
 import os
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 
 def system_status():
     info = {"hostname": socket.gethostname(), "cpu": None, "ram": None, "disk": None, "gpu": None}
@@ -2557,6 +3027,54 @@ def list_running_apps():
         top_procs = []
     print(json.dumps({"openWindows": apps, "topProcesses": top_procs}, indent=2))
 
+def list_local_voices():
+    found = []
+    try:
+        import pyttsx3
+        engine = pyttsx3.init()
+        for v in engine.getProperty("voices"):
+            langs = [str(l) for l in getattr(v, "languages", [])]
+            found.append({
+                "id": v.id,
+                "name": v.name,
+                "languages": langs,
+                "isTamil": "ta" in (v.name + " " + " ".join(langs)).lower(),
+            })
+    except ImportError:
+        print(json.dumps({"error": "Run: pip install pyttsx3 edge-tts"}))
+        return
+    print(json.dumps({"localVoices": found, "recommendedTamilVoice": "ta-IN-PallaviNeural (edge-tts) or Microsoft Pallavi (Windows SAPI)"}, indent=2))
+
+def speak_local(text: str, lang: str = "en"):
+    if lang.startswith("ta"):
+        try:
+            import edge_tts
+            tmp_mp3 = os.path.join(tempfile.gettempdir(), "jarvis_ta_speech.mp3")
+            async def _synth():
+                comm = edge_tts.Communicate(text, voice="ta-IN-PallaviNeural")
+                await comm.save(tmp_mp3)
+            asyncio.run(_synth())
+            if sys.platform == "win32":
+                os.startfile(tmp_mp3)
+            print(f"Spoke Tamil via edge-tts ta-IN-PallaviNeural: {tmp_mp3}")
+            return
+        except Exception:
+            pass
+    import pyttsx3
+    engine = pyttsx3.init()
+    for v in engine.getProperty("voices"):
+        name_lower = v.name.lower()
+        if lang.startswith("ta") and ("pallavi" in name_lower or "tamil" in name_lower):
+            engine.setProperty("voice", v.id)
+            break
+        if any(f in name_lower for f in ["neerja", "heera", "zira", "pallavi"]):
+            engine.setProperty("voice", v.id)
+            break
+    engine.setProperty("rate", 172)
+    engine.say(text)
+    engine.runAndWait()
+    print("Spoke locally via pyttsx3 offline speech engine.")
+
 def set_brightness(value: int):
     import screen_brightness_control as sbc
     clamped = max(5, min(100, int(value)))
@@ -2599,6 +3117,12 @@ if __name__ == "__main__":
         system_status()
     elif cmd == "apps":
         list_running_apps()
+    elif cmd == "voices":
+        list_local_voices()
+    elif cmd == "speak" and len(sys.argv) > 2:
+        lang_flag = "ta" if "--lang" in sys.argv and "ta" in sys.argv else "en"
+        phrase = " ".join(a for a in sys.argv[2:] if a not in ("--lang", "ta", "en"))
+        speak_local(phrase, lang_flag)
     elif cmd == "brightness" and len(sys.argv) > 2:
         set_brightness(int(sys.argv[2]))
     elif cmd == "volume" and len(sys.argv) > 2:
@@ -2610,11 +3134,11 @@ if __name__ == "__main__":
     elif cmd == "wake":
         listen_wake_word()
     else:
-        print("Usage: python jarvis_local_bridge.py [status|apps|brightness N|volume N|mute|unmute|wake]")
+        print("Usage: python jarvis_local_bridge.py [status|apps|voices|speak <text> --lang ta|brightness N|volume N|mute|unmute|wake]")
 `;
     res.json({
       filename: "jarvis_local_bridge.py",
-      installCommand: "pip install psutil screen-brightness-control pycaw comtypes openwakeword sounddevice numpy",
+      installCommand: "pip install psutil screen-brightness-control pycaw comtypes openwakeword sounddevice numpy pyttsx3 edge-tts",
       script,
     });
   });
@@ -2889,6 +3413,11 @@ if __name__ == "__main__":
       let interaction: Awaited<ReturnType<typeof audioAi.interactions.create>> | null = null;
       let lastTtsErr: unknown = null;
 
+      const speechStyle =
+        langKey === "ta"
+          ? "Warm, articulate Tamil young woman speaking natural, sweet, conversational Chennai/Tamil Nadu Tamil (ta-IN) with clear Tamil vowel/consonant pronunciation and gentle pauses"
+          : "Warm, youthful Indian girl in her twenties speaking with a gentle, natural Indian cadence, sweet, expressive, feminine, and crystal-clear";
+
       for (let i = 0; i < ttsModels.length; i++) {
         try {
           interaction = await withTimeout(
@@ -2901,8 +3430,7 @@ if __name__ == "__main__":
                   annotations: [
                     {
                       type: "speech_metadata",
-                      style:
-                        "Warm, youthful Indian girl in her twenties speaking with a gentle, natural Indian cadence, sweet, expressive, feminine, and crystal-clear",
+                      style: speechStyle,
                     },
                   ],
                 },
@@ -2957,6 +3485,13 @@ if __name__ == "__main__":
       const formatted = formatApiError(err);
       res.status(formatted.status).json({ error: formatted.message });
     }
+  });
+
+  // Google Maps Trip Planner (currently disabled)
+  app.post("/api/jarvis/trip/plan", (_req: Request, res: Response) => {
+    res.status(503).json({
+      error: "Google Maps integration is currently disabled.",
+    });
   });
 
   // Multilingual audio transcription fallback for browsers without reliable SpeechRecognition
@@ -3028,6 +3563,33 @@ if __name__ == "__main__":
   });
 
   app.post("/api/jarvis/turn", async (req: Request, res: Response) => {
+    let headersFlushed = false;
+    let clientDisconnected = false;
+    let activeAttemptAbort: AbortController | null = null;
+
+    const ensureStreamHeaders = () => {
+      if (headersFlushed || res.headersSent) return;
+      headersFlushed = true;
+      res.status(200);
+      res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders?.();
+    };
+
+    const writeStreamEvent = (payload: Record<string, unknown>) => {
+      if (clientDisconnected || res.writableEnded) return;
+      ensureStreamHeaders();
+      res.write(`${JSON.stringify(payload)}\n`);
+    };
+
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        clientDisconnected = true;
+        activeAttemptAbort?.abort();
+      }
+    });
+
     try {
       const body = (req.body || {}) as {
         input?: unknown;
@@ -3037,8 +3599,18 @@ if __name__ == "__main__":
         aiProvider?: "gemini" | "ollama";
         ollamaUrl?: string;
         ollamaModel?: string;
+        history?: Array<{ role?: string; content?: string }>;
       };
-      const { input, systemInstruction, thinkingLevel, geminiModel, aiProvider, ollamaUrl, ollamaModel } = body;
+      const {
+        input,
+        systemInstruction,
+        thinkingLevel,
+        geminiModel,
+        aiProvider,
+        ollamaUrl,
+        ollamaModel,
+        history,
+      } = body;
 
       if (!input || (typeof input !== "string" && !Array.isArray(input))) {
         res.status(400).json({ error: "Request body must include a valid 'input'." });
@@ -3046,6 +3618,7 @@ if __name__ == "__main__":
       }
 
       const safeInput = sanitizeInputPayload(input);
+      const resolvedThinking = sanitizeThinkingLevel(thinkingLevel);
 
       const rawInputText =
         typeof safeInput === "string"
@@ -3062,7 +3635,7 @@ if __name__ == "__main__":
         ? `${baseSysText}\n\n${getInstalledPackagesPayload().summaryText}`
         : baseSysText;
 
-      // Local Ollama path (works when running Jarvis locally on laptop / VS Code)
+      // Local Ollama path (streams NDJSON, keep_alive "30m", optional think:false in Quick mode, last 8 messages)
       if (aiProvider === "ollama") {
         const cleanUrl = (ollamaUrl || "http://localhost:11434").trim().replace(/\/+$/, "");
         if (!/^https?:\/\//i.test(cleanUrl)) {
@@ -3074,49 +3647,181 @@ if __name__ == "__main__":
         if (typeof safeInput === "string") {
           userText = safeInput;
         } else if (Array.isArray(safeInput)) {
-          const lastUser = [...safeInput].reverse().find((item) => (item as { type?: string })?.type === "user_input") as
-            | { content?: Array<{ text?: string }> }
-            | undefined;
-          userText = lastUser?.content?.map((c) => c.text || "").join(" ").trim() || JSON.stringify(safeInput);
+          const lastUser = [...safeInput].reverse().find(
+            (item) => (item as { type?: string })?.type === "user_input"
+          ) as { content?: Array<{ text?: string }> } | undefined;
+          userText =
+            lastUser?.content?.map((c) => c.text || "").join(" ").trim() ||
+            JSON.stringify(safeInput);
         }
 
-        const ollamaRes = await fetch(`${cleanUrl}/api/chat`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const sanitizedHistory: Array<{ role: "user" | "assistant"; content: string }> = Array.isArray(
+          history
+        )
+          ? history
+              .filter(
+                (m) =>
+                  m &&
+                  (m.role === "user" || m.role === "assistant") &&
+                  typeof m.content === "string" &&
+                  m.content.trim().length > 0
+              )
+              .map((m) => ({
+                role: m.role as "user" | "assistant",
+                content: redactServerSecrets(m.content!.trim()),
+              }))
+          : [];
+
+        const cleanUserText = redactServerSecrets(userText || "Hello");
+        const lastMsg = sanitizedHistory[sanitizedHistory.length - 1];
+        const convoTail =
+          lastMsg && lastMsg.role === "user" && lastMsg.content === cleanUserText
+            ? sanitizedHistory.slice(-8)
+            : [...sanitizedHistory.slice(-7), { role: "user" as const, content: cleanUserText }];
+
+        const ollamaAbort = new AbortController();
+        activeAttemptAbort = ollamaAbort;
+        let timedOut = false;
+        const ollamaTimer = setTimeout(() => {
+          timedOut = true;
+          ollamaAbort.abort();
+        }, 20_000);
+
+        try {
+          const supportsThinking =
+            resolvedThinking === "low"
+              ? await checkOllamaSupportsThinking(cleanUrl, model)
+              : false;
+
+          const ollamaBody: Record<string, unknown> = {
             model,
-            stream: false,
+            stream: true,
+            keep_alive: "30m",
             messages: [
-              {
-                role: "system",
-                content: fullSysText,
-              },
-              { role: "user", content: userText || "Hello" },
+              { role: "system", content: fullSysText },
+              ...convoTail,
             ],
-          }),
-        });
+          };
+          if (resolvedThinking === "low" && supportsThinking) {
+            ollamaBody.think = false;
+          }
 
-        if (!ollamaRes.ok) {
-          const errText = await ollamaRes.text().catch(() => "");
-          res.status(503).json({
-            error: `Ollama error (${ollamaRes.status}): ${errText || "Make sure Ollama is running and the model is pulled locally."}`,
+          const ollamaRes = await fetch(`${cleanUrl}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(ollamaBody),
+            signal: ollamaAbort.signal,
           });
-          return;
-        }
 
-        const ollamaData = (await ollamaRes.json()) as { message?: { content?: string } };
-        res.json({
-          id: `ollama-${Date.now()}`,
-          outputText: ollamaData.message?.content || "Done.",
-          steps: [],
-          functionCalls: [],
-          sources: [],
-        });
-        return;
+          if (!ollamaRes.ok) {
+            const errText = await ollamaRes.text().catch(() => "");
+            res.status(503).json({
+              error: `Ollama error (${ollamaRes.status}): ${errText || "Make sure Ollama is running and the model is pulled locally."}`,
+            });
+            return;
+          }
+
+          if (!ollamaRes.body) {
+            const ollamaData = (await ollamaRes.json()) as { message?: { content?: string } };
+            writeStreamEvent({
+              type: "done",
+              id: `ollama-${Date.now()}`,
+              outputText: ollamaData.message?.content || "Done.",
+              steps: [],
+              functionCalls: [],
+              sources: [],
+            });
+            res.end();
+            return;
+          }
+
+          ensureStreamHeaders();
+          const reader = ollamaRes.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let accumulated = "";
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (clientDisconnected) break;
+            buffer += decoder.decode(value, { stream: true });
+            let nlIdx = buffer.indexOf("\n");
+            while (nlIdx !== -1) {
+              const line = buffer.slice(0, nlIdx).trim();
+              buffer = buffer.slice(nlIdx + 1);
+              if (line) {
+                try {
+                  const chunk = JSON.parse(line) as {
+                    message?: { content?: string };
+                    done?: boolean;
+                    error?: string;
+                  };
+                  if (chunk.error) {
+                    throw new Error(chunk.error);
+                  }
+                  const piece = chunk.message?.content;
+                  if (typeof piece === "string" && piece.length > 0) {
+                    accumulated += piece;
+                    writeStreamEvent({ type: "delta", text: piece });
+                  }
+                } catch (parseErr) {
+                  if (parseErr instanceof Error && !parseErr.message.includes("JSON")) {
+                    throw parseErr;
+                  }
+                }
+              }
+              nlIdx = buffer.indexOf("\n");
+            }
+          }
+
+          const rem = buffer.trim();
+          if (rem) {
+            try {
+              const chunk = JSON.parse(rem) as { message?: { content?: string } };
+              if (chunk.message?.content) {
+                accumulated += chunk.message.content;
+                writeStreamEvent({ type: "delta", text: chunk.message.content });
+              }
+            } catch {
+              // Ignore trailing partial line
+            }
+          }
+
+          if (!clientDisconnected) {
+            writeStreamEvent({
+              type: "done",
+              id: `ollama-${Date.now()}`,
+              outputText: accumulated.trim() || "Done.",
+              steps: [],
+              functionCalls: [],
+              sources: [],
+            });
+            res.end();
+          }
+          return;
+        } catch (err) {
+          if (clientDisconnected) return;
+          const message = timedOut
+            ? "Ollama took longer than 20 seconds to respond. Please try again or switch to a smaller model."
+            : err instanceof Error
+            ? err.message
+            : "Failed to contact Ollama.";
+          if (headersFlushed) {
+            writeStreamEvent({ type: "error", error: message });
+            res.end();
+          } else {
+            res.status(timedOut ? 504 : 503).json({ error: message });
+          }
+          return;
+        } finally {
+          clearTimeout(ollamaTimer);
+          activeAttemptAbort = null;
+        }
       }
 
+      // Cloud Gemini path with streaming, Flash-Lite Quick mode, gated web search, and 20s total fallback deadline
       const ai = getGeminiClient();
-      const resolvedThinking = sanitizeThinkingLevel(thinkingLevel);
 
       const hasToolResultStep =
         Array.isArray(input) &&
@@ -3137,111 +3842,308 @@ if __name__ == "__main__":
       }
 
       const inputText = rawInputText.toLowerCase();
-      const needsWebSearch =
-        !hasToolResultStep &&
-        /\b(weather|climate|temperature|forecast|rain|humidity|amazon|shirt|shirts|price|cost|cheap|low[- ]cost|buy|shop|badminton|rules|health|doctor|symptom|pain|fever|cold|diet|nutrition|sleep|exercise|posture|youtube|video|job|jobs|hiring|career|apply|opening|vacancy|internship|linkedin|naukri|indeed|tamil\s?nadu|patta|chitta|ec|encumbrance|fmb|tslr|tnreginet|land|deed|legal|dtcp|cmda|guideline|news|today|latest|current|gold|silver|finance|rate|market|nifty|sensex|dollar|inr|cooking|recipe|cook|rapido|auto|uber|ola|movie|ticket|bookmyshow|train|bus|irctc|redbus|swiggy|zomato)\b/i.test(
-          inputText
-        );
-
+      const needsWebSearch = shouldUseWebSearch(rawInputText, hasToolResultStep);
       const activeTools = selectToolsForTurn(inputText, hasToolResultStep, needsWebSearch);
       const sysText = fullSysText;
 
       const selectedModel = sanitizeGeminiModel(geminiModel);
-      const candidateModels =
-        resolvedThinking === "high" && !hasToolResultStep && selectedModel === "gemini-3.5-flash-lite"
-          ? (["gemini-helium", "gemini-3.5-flash-lite", "gemini-4-hydrogen"] as const)
+      const candidateModels: readonly ValidGeminiModel[] =
+        resolvedThinking === "low"
+          ? ["gemini-3.5-flash-lite", "gemini-helium", "gemini-4-hydrogen"]
+          : resolvedThinking === "high" && !hasToolResultStep && selectedModel === "gemini-3.5-flash-lite"
+          ? ["gemini-helium", "gemini-3.5-flash-lite", "gemini-4-hydrogen"]
           : buildModelFallbackChain(selectedModel);
-      let interaction: Awaited<ReturnType<typeof ai.interactions.create>> | null = null;
+
+      const TOTAL_DEADLINE_MS = 20_000;
+      const deadlineAt = Date.now() + TOTAL_DEADLINE_MS;
       let lastErr: unknown = null;
+      let completedTurn: {
+        id: string | null;
+        outputText: string;
+        steps: Array<Record<string, unknown>>;
+        functionCalls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
+        sources: Array<{ url: string; title?: string }>;
+      } | null = null;
 
       for (let i = 0; i < candidateModels.length; i++) {
+        if (clientDisconnected) return;
+        const remainingMs = deadlineAt - Date.now();
+        if (remainingMs <= 800) {
+          lastErr = new Error("The AI model took longer than 20 seconds across fallback models.");
+          break;
+        }
+
         const model = candidateModels[i];
         const isLastAttempt = i === candidateModels.length - 1;
         const timedOutEarlier =
           lastErr instanceof Error && lastErr.message.toLowerCase().includes("timed out");
-        // If previous attempts timed out with grounding/tools, drop google_search & heavy tools on final rescue attempt
         const attemptTools =
           isLastAttempt && timedOutEarlier
             ? activeTools.filter((t) => t.type === "function").slice(0, 2)
             : activeTools;
 
+        const attemptAbort = new AbortController();
+        activeAttemptAbort = attemptAbort;
+        let attemptTimedOut = false;
+        // Split budget so primary model doesn't consume all 20s alone if fallbacks remain
+        const attemptBudgetMs =
+          i === 0 && candidateModels.length > 1
+            ? Math.min(remainingMs, 11_000)
+            : remainingMs;
+        const attemptTimer = setTimeout(() => {
+          attemptTimedOut = true;
+          attemptAbort.abort();
+        }, attemptBudgetMs);
+
+        let streamedTextForAttempt = false;
+
         try {
-          const perModelTimeoutMs =
-            i === 0 ? (needsWebSearch ? 19000 : 16000) : i === 1 ? 15000 : 14000;
           const createParams: Record<string, unknown> = {
             model,
             input: optimizedInput,
             system_instruction: sysText,
-            stream: false,
+            stream: true,
             store: false,
           };
           if (attemptTools.length > 0) {
             createParams.tools = attemptTools;
           }
-          // Attach thinking_level only on models that support it (gemini-helium / gemini-4-hydrogen)
+          // Send thinking_level (including "low") on models that support it; omit on flash-lite (defaults to "minimal")
           const supportsThinking = model === "gemini-helium" || model === "gemini-4-hydrogen";
-          if (!hasToolResultStep && supportsThinking && resolvedThinking !== "low") {
+          if (!hasToolResultStep && supportsThinking) {
             createParams.generation_config = { thinking_level: resolvedThinking };
           }
-          interaction = await withTimeout(
-            ai.interactions.create(
-              createParams as unknown as Parameters<typeof ai.interactions.create>[0] & {
-                stream: false;
-              }
-            ),
-            perModelTimeoutMs,
-            "Upstream model timed out."
+
+          const stream = await ai.interactions.create(
+            createParams as unknown as Parameters<typeof ai.interactions.create>[0] & {
+              stream: true;
+            },
+            {
+              timeout_ms: attemptBudgetMs,
+              fetch_options: { signal: attemptAbort.signal },
+            }
           );
+
+          let interactionId: string | null = null;
+          let accumulatedText = "";
+          let authoritativeSteps: Array<Record<string, unknown>> | null = null;
+          const stepMap = new Map<number, Record<string, unknown>>();
+          const rawArgStrings = new Map<number, string>();
+
+          for await (const rawEvent of stream) {
+            if (clientDisconnected) {
+              attemptAbort.abort();
+              return;
+            }
+            const event = rawEvent as unknown as {
+              event_type?: string;
+              index?: number;
+              step?: Record<string, unknown>;
+              delta?: Record<string, unknown>;
+              interaction?: {
+                id?: string;
+                steps?: Array<Record<string, unknown>>;
+              };
+              error?: { message?: string };
+            };
+
+            if (event.event_type === "interaction.created" && event.interaction?.id) {
+              interactionId = event.interaction.id;
+            } else if (
+              event.event_type === "step.start" &&
+              typeof event.index === "number" &&
+              event.step
+            ) {
+              const cloned = JSON.parse(JSON.stringify(event.step)) as Record<string, unknown>;
+              stepMap.set(event.index, cloned);
+              if (cloned.type === "model_output" && Array.isArray(cloned.content)) {
+                for (const block of cloned.content as Array<{ type?: string; text?: string }>) {
+                  if (block?.type === "text" && typeof block.text === "string" && block.text.length > 0) {
+                    accumulatedText += block.text;
+                    streamedTextForAttempt = true;
+                    writeStreamEvent({ type: "delta", text: block.text });
+                  }
+                }
+              }
+            } else if (
+              event.event_type === "step.delta" &&
+              typeof event.index === "number" &&
+              event.delta
+            ) {
+              const delta = event.delta;
+              let step = stepMap.get(event.index);
+              if (!step) {
+                step = { type: "model_output", content: [] };
+                stepMap.set(event.index, step);
+              }
+
+              if (delta.type === "text" && typeof delta.text === "string" && delta.text.length > 0) {
+                accumulatedText += delta.text;
+                streamedTextForAttempt = true;
+                writeStreamEvent({ type: "delta", text: delta.text });
+
+                if (!Array.isArray(step.content)) step.content = [];
+                const contents = step.content as Array<Record<string, unknown>>;
+                const lastBlock = contents[contents.length - 1];
+                if (lastBlock && lastBlock.type === "text") {
+                  lastBlock.text = `${String(lastBlock.text || "")}${delta.text}`;
+                } else {
+                  contents.push({ type: "text", text: delta.text });
+                }
+              } else if (
+                delta.type === "text_annotation_delta" &&
+                Array.isArray(delta.annotations)
+              ) {
+                if (!Array.isArray(step.content)) step.content = [];
+                const contents = step.content as Array<Record<string, unknown>>;
+                let lastText = [...contents].reverse().find((b) => b.type === "text");
+                if (!lastText) {
+                  lastText = { type: "text", text: "", annotations: [] };
+                  contents.push(lastText);
+                }
+                const existingAnns = Array.isArray(lastText.annotations)
+                  ? (lastText.annotations as unknown[])
+                  : [];
+                lastText.annotations = [...existingAnns, ...delta.annotations];
+              } else if (
+                delta.type === "arguments_delta" &&
+                typeof delta.arguments === "string"
+              ) {
+                const nextRaw = `${rawArgStrings.get(event.index) || ""}${delta.arguments}`;
+                rawArgStrings.set(event.index, nextRaw);
+                try {
+                  const parsedArgs = JSON.parse(nextRaw) as Record<string, unknown>;
+                  if (parsedArgs && typeof parsedArgs === "object") {
+                    step.arguments = parsedArgs;
+                  }
+                } catch {
+                  // Partial JSON chunks arrive across multiple deltas
+                }
+              } else if (
+                (delta.type === "thought_signature" ||
+                  delta.type === "thought_signature_delta") &&
+                typeof delta.signature === "string"
+              ) {
+                step.signature = `${String(step.signature || "")}${delta.signature}`;
+              }
+            } else if (event.event_type === "step.stop" && typeof event.index === "number") {
+              const rawArgs = rawArgStrings.get(event.index);
+              const step = stepMap.get(event.index);
+              if (rawArgs && step && step.type === "function_call") {
+                try {
+                  const parsedArgs = JSON.parse(rawArgs) as Record<string, unknown>;
+                  if (parsedArgs && typeof parsedArgs === "object") {
+                    step.arguments = parsedArgs;
+                  }
+                } catch {
+                  // Keep existing parsed arguments if any
+                }
+              }
+            } else if (event.event_type === "interaction.completed" && event.interaction) {
+              if (event.interaction.id) interactionId = event.interaction.id;
+              if (Array.isArray(event.interaction.steps) && event.interaction.steps.length > 0) {
+                authoritativeSteps = event.interaction.steps;
+              }
+            } else if (event.event_type === "error") {
+              throw new Error(event.error?.message || "Upstream model stream error.");
+            }
+          }
+
+          const reconstructedSteps = Array.from(stepMap.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map((entry) => entry[1]);
+          const steps = authoritativeSteps || reconstructedSteps;
+
+          const functionCalls: Array<{
+            id: string;
+            name: string;
+            arguments: Record<string, unknown>;
+          }> = [];
+          for (const step of steps) {
+            if (step && step.type === "function_call") {
+              const fc = step as {
+                id?: string;
+                name?: string;
+                arguments?: Record<string, unknown>;
+              };
+              if (fc.id && fc.name) {
+                functionCalls.push({
+                  id: fc.id,
+                  name: fc.name,
+                  arguments:
+                    fc.arguments && typeof fc.arguments === "object" ? fc.arguments : {},
+                });
+              }
+            }
+          }
+
+          // Recover outputText from steps if model returned text only in step blocks
+          if (!accumulatedText) {
+            accumulatedText = steps
+              .filter((s) => s?.type === "model_output" && Array.isArray(s.content))
+              .flatMap((s) => (s.content as Array<{ type?: string; text?: string }>) || [])
+              .filter((b) => b?.type === "text" && typeof b.text === "string")
+              .map((b) => b.text || "")
+              .join("");
+          }
+
+          completedTurn = {
+            id: interactionId,
+            outputText: accumulatedText,
+            steps,
+            functionCalls,
+            sources: extractSources(steps),
+          };
           lastErr = null;
           break;
         } catch (err) {
-          lastErr = err;
-          if (!isRetryableUpstreamError(err) || isLastAttempt) {
+          if (clientDisconnected) return;
+          lastErr = attemptTimedOut
+            ? new Error("Upstream model timed out.")
+            : err;
+
+          // If partial text was already streamed to client, do not restart on a second model
+          if (streamedTextForAttempt) {
             break;
           }
-          await sleepMs(isRateLimitError(err) ? 500 + i * 250 : 150);
-        }
-      }
-
-      if (!interaction) {
-        throw lastErr || new Error("Unable to contact Gemini API.");
-      }
-
-      const steps = Array.isArray(interaction.steps) ? interaction.steps : [];
-      const functionCalls: Array<{
-        id: string;
-        name: string;
-        arguments: Record<string, unknown>;
-      }> = [];
-
-      for (const step of steps) {
-        if (step && step.type === "function_call") {
-          const fc = step as {
-            id?: string;
-            name?: string;
-            arguments?: Record<string, unknown>;
-          };
-          if (fc.id && fc.name) {
-            functionCalls.push({
-              id: fc.id,
-              name: fc.name,
-              arguments:
-                fc.arguments && typeof fc.arguments === "object" ? fc.arguments : {},
-            });
+          if (!isRetryableUpstreamError(lastErr) || isLastAttempt) {
+            break;
           }
+          const delayMs = isRateLimitError(lastErr) ? 450 + i * 200 : 120;
+          if (deadlineAt - Date.now() <= delayMs + 800) {
+            break;
+          }
+          await sleepMs(delayMs);
+        } finally {
+          clearTimeout(attemptTimer);
+          activeAttemptAbort = null;
         }
       }
 
-      res.json({
-        id: interaction.id ?? null,
-        outputText: interaction.output_text ?? "",
-        steps,
-        functionCalls,
-        sources: extractSources(steps),
+      if (clientDisconnected) return;
+
+      if (!completedTurn) {
+        throw lastErr || new Error("Unable to contact Gemini API within 20 seconds.");
+      }
+
+      writeStreamEvent({
+        type: "done",
+        ...completedTurn,
       });
+      res.end();
     } catch (err) {
+      if (clientDisconnected) return;
       const formatted = formatApiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      const isTimeoutErr = formatted.status === 504;
+      const message = isTimeoutErr
+        ? "No reply received within 20 seconds across fallback models. Please try again."
+        : formatted.message;
+      if (headersFlushed) {
+        writeStreamEvent({ type: "error", error: message });
+        res.end();
+      } else {
+        res.status(formatted.status).json({ error: message });
+      }
     }
   });
 
@@ -3264,6 +4166,7 @@ if __name__ == "__main__":
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Jarvis companion server listening on http://localhost:${PORT}`);
+    void warmDefaultOllamaAtStartup();
   });
 }
 

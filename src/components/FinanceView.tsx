@@ -37,11 +37,14 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
   const [briefSources, setBriefSources] = useState<WebSource[]>([]);
   const [briefError, setBriefError] = useState<string | null>(null);
 
-  const fetchLivePrices = useCallback(async () => {
+  const fetchLivePrices = useCallback(async (forceRefresh = false) => {
     setLoadingLive(true);
     setLiveError(null);
     try {
-      const res = await fetch("/api/jarvis/finance/live");
+      const url = forceRefresh
+        ? "/api/jarvis/finance/live?refresh=1"
+        : "/api/jarvis/finance/live";
+      const res = await fetch(url);
       const data = (await res.json()) as LiveGoldSnapshot & { error?: string };
       if (!res.ok) {
         throw new Error(data.error || "Failed to load live gold rates.");
@@ -55,7 +58,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
   }, []);
 
   useEffect(() => {
-    fetchLivePrices();
+    fetchLivePrices(false);
   }, [fetchLivePrices]);
 
   const askFinanceBrief = async (customQuery?: string) => {
@@ -137,7 +140,7 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
               )}
               <button
                 type="button"
-                onClick={fetchLivePrices}
+                onClick={() => fetchLivePrices(true)}
                 disabled={loadingLive}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium disabled:opacity-50"
               >
@@ -193,9 +196,19 @@ export function FinanceView({ language, onSpeakText }: FinanceViewProps) {
                   </div>
                 </div>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {snapshot.note}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <p>{snapshot.note}</p>
+                {snapshot.fetchedAt && (
+                  <span className="tabular-nums shrink-0">
+                    Last updated:{" "}
+                    {new Date(snapshot.fetchedAt).toLocaleTimeString([], {
+                      hour: "numeric",
+                      minute: "2-digit",
+                      second: "2-digit",
+                    })}
+                  </span>
+                )}
+              </div>
             </>
           ) : (
             <div className="text-sm text-slate-500 dark:text-slate-400 py-4">

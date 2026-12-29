@@ -30,7 +30,11 @@ export function NewsView({ language, onSpeakText }: NewsViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [briefing, setBriefing] = useState<NewsBriefing | null>(null);
 
-  const fetchNews = async (targetCat?: string, overrideQuery?: string) => {
+  const fetchNews = async (
+    targetCat?: string,
+    overrideQuery?: string,
+    forceRefresh = false
+  ) => {
     if (loading) return;
     const cat = targetCat ?? category;
     const q = (overrideQuery ?? "").trim();
@@ -45,6 +49,7 @@ export function NewsView({ language, onSpeakText }: NewsViewProps) {
           category: cat,
           query: q,
           language,
+          forceRefresh,
         }),
       });
       const data = (await res.json()) as NewsBriefing & { error?: string };
@@ -99,7 +104,7 @@ export function NewsView({ language, onSpeakText }: NewsViewProps) {
               <button
                 key={cat}
                 type="button"
-                onClick={() => fetchNews(cat, "")}
+                onClick={() => fetchNews(cat, "", category === cat && !customQuery)}
                 disabled={loading}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                   category === cat && !customQuery
@@ -118,14 +123,14 @@ export function NewsView({ language, onSpeakText }: NewsViewProps) {
               value={customQuery}
               onChange={(e) => setCustomQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && customQuery.trim()) fetchNews(category, customQuery);
+                if (e.key === "Enter" && customQuery.trim()) fetchNews(category, customQuery, true);
               }}
               placeholder="Search any topic (e.g., gold rate India today, Chennai metro, ISRO)"
               className="flex-1 px-3.5 py-2 rounded-lg border border-sky-200/85 dark:border-sky-400/22 bg-[#F0F7FF]/80 dark:bg-[#041026]/78 text-sm text-slate-900 dark:text-white"
             />
             <button
               type="button"
-              onClick={() => fetchNews(category, customQuery)}
+              onClick={() => fetchNews(category, customQuery, true)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium disabled:opacity-50 shrink-0"
             >
@@ -148,8 +153,20 @@ export function NewsView({ language, onSpeakText }: NewsViewProps) {
         {briefing ? (
           <div className="space-y-4">
             <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#061630]/70 backdrop-blur-md p-5 space-y-1.5">
-              <div className="text-xs font-semibold uppercase text-blue-600 dark:text-blue-400">
-                {briefing.category} · Summary
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold uppercase text-blue-600 dark:text-blue-400">
+                  {briefing.category} · Summary
+                </div>
+                {briefing.fetchedAt && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    Last updated:{" "}
+                    {new Date(briefing.fetchedAt).toLocaleTimeString([], {
+                      hour: "numeric",
+                      minute: "2-digit",
+                      second: "2-digit",
+                    })}
+                  </span>
+                )}
               </div>
               <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                 {briefing.overview}

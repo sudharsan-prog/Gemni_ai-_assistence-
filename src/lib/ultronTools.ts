@@ -95,16 +95,36 @@ function formatNumber(n: number): string {
 }
 
 export function convertUnitsLocally(raw: string): { resultText: string; detail: string } | null {
-  const cleaned = raw.trim().replace(/\bsq\.?\s*(ft|feet)\b/gi, "sqft").replace(/\bsq\.?\s*(m|meter|meters)\b/gi, "sqm");
-  const match = cleaned.match(
-    /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in|into)\s+([a-z]+)\??$/i
-  );
-  if (!match) return null;
+  const cleaned = raw
+    .trim()
+    .replace(/[?.!]+$/g, "")
+    .replace(/\bsq\.?\s*(ft|feet)\b/gi, "sqft")
+    .replace(/\bsq\.?\s*(m|meter|meters)\b/gi, "sqm");
 
-  const value = Number(match[1]);
-  if (!Number.isFinite(value)) return null;
-  const fromRaw = match[2].toLowerCase();
-  const toRaw = match[3].toLowerCase();
+  let value = NaN;
+  let fromRaw = "";
+  let toRaw = "";
+
+  const directMatch = cleaned.match(
+    /^(?:please\s+)?(?:convert|calculate|what(?:'s| is))\s+(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in|into)\s+([a-z]+)$/i
+  ) || cleaned.match(/^(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in|into)\s+([a-z]+)$/i);
+
+  if (directMatch) {
+    value = Number(directMatch[1]);
+    fromRaw = directMatch[2].toLowerCase();
+    toRaw = directMatch[3].toLowerCase();
+  } else {
+    const howManyMatch = cleaned.match(
+      /^how many\s+([a-z]+)\s+(?:are\s+)?(?:in|per|equal(?:s)?)\s+(-?\d+(?:\.\d+)?)\s*([a-z]+)$/i
+    );
+    if (howManyMatch) {
+      toRaw = howManyMatch[1].toLowerCase();
+      value = Number(howManyMatch[2]);
+      fromRaw = howManyMatch[3].toLowerCase();
+    }
+  }
+
+  if (!Number.isFinite(value) || !fromRaw || !toRaw) return null;
 
   const fromTemp = normalizeTempUnit(fromRaw);
   const toTemp = normalizeTempUnit(toRaw);

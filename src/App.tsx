@@ -1,32 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Menu, Volume2, VolumeX, X } from "lucide-react";
 import { Sidebar } from "./components/Sidebar";
 import { TechnoParticleField } from "./components/TechnoParticleField";
 import { VoiceConsoleView } from "./components/VoiceConsoleView";
-import { ProfessorView } from "./components/ProfessorView";
-import { ResearchVaultView } from "./components/ResearchVaultView";
-import { NewsView } from "./components/NewsView";
-import { CookingView } from "./components/CookingView";
-import { FinanceView } from "./components/FinanceView";
-import { BookingsView } from "./components/BookingsView";
-import { VideoSummaryView } from "./components/VideoSummaryView";
-import { BuddyView } from "./components/BuddyView";
-import { TranslatorView } from "./components/TranslatorView";
-import { LandBrainView } from "./components/LandBrainView";
-import { WindowsAppsView } from "./components/WindowsAppsView";
-import { CameraView } from "./components/CameraView";
 import type { CameraTabMode } from "./components/CameraView";
 import { AirMouseOverlay } from "./components/AirMouseOverlay";
 import { useAirMouse } from "./hooks/useAirMouse";
-import { HealthView } from "./components/HealthView";
-import { JobsView } from "./components/JobsView";
-import { CodeStudioView } from "./components/CodeStudioView";
-import { ContactsView } from "./components/ContactsView";
-import { TasksView } from "./components/TasksView";
-import { NotesView } from "./components/NotesView";
-import { TimersView } from "./components/TimersView";
-import { SettingsView } from "./components/SettingsView";
 import { playTimerChime } from "./lib/audio";
+import { tryHandleLocalCommand } from "./lib/localCommands";
 import { evaluateExpression } from "./lib/math";
 import { redactSensitiveText } from "./lib/privacy";
 import { tryRunLocalUltronUtility } from "./lib/ultronTools";
@@ -62,16 +43,82 @@ import {
 } from "./lib/storage";
 import {
   createAudioFallbackRecorder,
+  createStreamingSpeaker,
   createVoiceRecognizer,
+  createWakeWordRecognizer,
   isCurrentlySpeaking,
+  isLikelySelfEcho,
   isMediaRecorderSupported,
   isSpeechRecognitionSupported,
+  isStopListeningCommand,
+  probeAutoplayAllowed,
   speakText,
   stopSpeaking,
   unlockVoicePlayback,
 } from "./lib/voice";
-import type { VoiceRecognizerHandle } from "./lib/voice";
+import type { StreamingSpeakerHandle, VoiceRecognizerHandle } from "./lib/voice";
 import { SUPPORTED_LANGUAGES } from "./types/jarvis";
+
+const ProfessorView = lazy(() =>
+  import("./components/ProfessorView").then((m) => ({ default: m.ProfessorView }))
+);
+const ResearchVaultView = lazy(() =>
+  import("./components/ResearchVaultView").then((m) => ({ default: m.ResearchVaultView }))
+);
+const NewsView = lazy(() =>
+  import("./components/NewsView").then((m) => ({ default: m.NewsView }))
+);
+const CookingView = lazy(() =>
+  import("./components/CookingView").then((m) => ({ default: m.CookingView }))
+);
+const FinanceView = lazy(() =>
+  import("./components/FinanceView").then((m) => ({ default: m.FinanceView }))
+);
+const BookingsView = lazy(() =>
+  import("./components/BookingsView").then((m) => ({ default: m.BookingsView }))
+);
+const VideoSummaryView = lazy(() =>
+  import("./components/VideoSummaryView").then((m) => ({ default: m.VideoSummaryView }))
+);
+const BuddyView = lazy(() =>
+  import("./components/BuddyView").then((m) => ({ default: m.BuddyView }))
+);
+const TranslatorView = lazy(() =>
+  import("./components/TranslatorView").then((m) => ({ default: m.TranslatorView }))
+);
+const LandBrainView = lazy(() =>
+  import("./components/LandBrainView").then((m) => ({ default: m.LandBrainView }))
+);
+const WindowsAppsView = lazy(() =>
+  import("./components/WindowsAppsView").then((m) => ({ default: m.WindowsAppsView }))
+);
+const CameraView = lazy(() =>
+  import("./components/CameraView").then((m) => ({ default: m.CameraView }))
+);
+const HealthView = lazy(() =>
+  import("./components/HealthView").then((m) => ({ default: m.HealthView }))
+);
+const JobsView = lazy(() =>
+  import("./components/JobsView").then((m) => ({ default: m.JobsView }))
+);
+const CodeStudioView = lazy(() =>
+  import("./components/CodeStudioView").then((m) => ({ default: m.CodeStudioView }))
+);
+const ContactsView = lazy(() =>
+  import("./components/ContactsView").then((m) => ({ default: m.ContactsView }))
+);
+const TasksView = lazy(() =>
+  import("./components/TasksView").then((m) => ({ default: m.TasksView }))
+);
+const NotesView = lazy(() =>
+  import("./components/NotesView").then((m) => ({ default: m.NotesView }))
+);
+const TimersView = lazy(() =>
+  import("./components/TimersView").then((m) => ({ default: m.TimersView }))
+);
+const SettingsView = lazy(() =>
+  import("./components/SettingsView").then((m) => ({ default: m.SettingsView }))
+);
 import type {
   AgentCardPayload,
   AIProvider,
@@ -89,6 +136,7 @@ import type {
   LandKnowledgeEntry,
   LiveGoldSnapshot,
   LocalEmailDraft,
+  MicStatus,
   NoteItem,
   PackageUpdateResult,
   Priority,
@@ -155,6 +203,7 @@ const VIEW_TITLES: Record<ViewId, string> = {
   cooking: "Cooking Intel",
   finance: "Live Gold & Finance",
   bookings: "Bookings Hub",
+  trip: "Trip & Maps (Disabled)",
   video: "Video Summarizer",
   buddy: "Close Buddy",
   translator: "Translator",
@@ -257,27 +306,41 @@ export default function App() {
   // Voice-only single-turn live state (no chat transcript)
   const [voicePhase, setVoicePhase] = useState<VoicePhase>("idle");
   const [isListening, setIsListening] = useState(false);
+  const [wakeBlockedReason, setWakeBlockedReason] = useState<"mic" | "autoplay" | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [micMode, setMicMode] = useState<"auto" | "hd">("auto");
   const [lastSpokenInput, setLastSpokenInput] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [spokenReply, setSpokenReply] = useState("");
+  const [replyTiming, setReplyTiming] = useState<{ firstWordMs: number; totalMs?: number } | null>(null);
   const [replyError, setReplyError] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [activeCard, setActiveCard] = useState<AgentCardPayload | null>(null);
   const [timerToast, setTimerToast] = useState<string | null>(null);
 
   const recognizerRef = useRef<VoiceRecognizerHandle | null>(null);
+  const wakeRecognizerRef = useRef<VoiceRecognizerHandle | null>(null);
+  const wakeRestartTimerRef = useRef<number | null>(null);
+  const wakeRestartAttemptRef = useRef(0);
+  const wakeBlockedRef = useRef<"mic" | "autoplay" | null>(null);
   const turnAbortRef = useRef<AbortController | null>(null);
+  const activeSpeakerRef = useRef<StreamingSpeakerHandle | null>(null);
+  const conversationHistoryRef = useRef<Array<{ role: "user" | "assistant"; content: string }>>([]);
   const isBusyRef = useRef(false);
   const isListeningRef = useRef(false);
+  const isJarvisSpeakingRef = useRef(false);
+  const echoSuppressUntilRef = useRef(0);
+  const recentSpokenTextsRef = useRef<string[]>([]);
   const userInterruptedRef = useRef(false);
   const greetingStatusRef = useRef<"pending" | "played" | "cancelled">("pending");
   const activeViewRef = useRef<ViewId>("voice");
   const micModeRef = useRef<"auto" | "hd">("auto");
+  const startListeningRef = useRef<(onFinal: (text: string) => void) => void>(() => {});
+  const runVoiceAgentRef = useRef<(spokenText: string) => Promise<void>>(async () => {});
+  const wakeRecognitionSupported = useMemo(() => isSpeechRecognitionSupported(), []);
   const speechSupported = useMemo(
-    () => isSpeechRecognitionSupported() || isMediaRecorderSupported(),
-    []
+    () => wakeRecognitionSupported || isMediaRecorderSupported(),
+    [wakeRecognitionSupported]
   );
 
   // Fresh state refs for async tool execution
@@ -347,7 +410,10 @@ export default function App() {
     fetch("/api/jarvis/ollama/status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ollamaUrl: preferences.ollamaUrl }),
+      body: JSON.stringify({
+        ollamaUrl: preferences.ollamaUrl,
+        ollamaModel: prefsRef.current.ollamaModel,
+      }),
     })
       .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
       .then(({ ok, d }) => {
@@ -487,6 +553,7 @@ export default function App() {
           speakText(`Your timer ${finishedLabels.join(" and ")} is finished.`, {
             voiceURI: prefsRef.current.voiceURI,
             lang: prefsRef.current.language,
+            engine: prefsRef.current.voiceEngine || "auto",
             rate: prefsRef.current.speechRate,
             pitch: prefsRef.current.speechPitch,
           });
@@ -568,71 +635,406 @@ export default function App() {
     micModeRef.current = micMode;
   }, [micMode]);
 
+  useEffect(() => {
+    wakeBlockedRef.current = wakeBlockedReason;
+  }, [wakeBlockedReason]);
+
+  const handleUpdatePreferences = useCallback(
+    (patch: Partial<JarvisPreferences>) => {
+      setPreferences((prev) => ({ ...prev, ...patch }));
+    },
+    []
+  );
+
+  const recordSpokenPhrase = useCallback((phrase: string) => {
+    const clean = phrase.trim();
+    if (!clean) return;
+    recentSpokenTextsRef.current = [clean, ...recentSpokenTextsRef.current].slice(0, 4);
+  }, []);
+
+  const stopWakeRecognizer = useCallback(() => {
+    if (wakeRestartTimerRef.current !== null) {
+      window.clearTimeout(wakeRestartTimerRef.current);
+      wakeRestartTimerRef.current = null;
+    }
+    if (wakeRecognizerRef.current) {
+      const rec = wakeRecognizerRef.current;
+      wakeRecognizerRef.current = null;
+      rec.abort();
+    }
+  }, []);
+
+  const handleTurnOffWakeMic = useCallback(
+    (silentUpdate = true) => {
+      stopWakeRecognizer();
+      userInterruptedRef.current = true;
+      turnAbortRef.current?.abort();
+      turnAbortRef.current = null;
+      activeSpeakerRef.current?.cancel();
+      activeSpeakerRef.current = null;
+      recognizerRef.current?.abort();
+      recognizerRef.current = null;
+      stopSpeaking();
+      isBusyRef.current = false;
+      isListeningRef.current = false;
+      isJarvisSpeakingRef.current = false;
+      setIsListening(false);
+      setAudioLevel(0);
+      setInterimTranscript("");
+      setVoicePhase("idle");
+      wakeBlockedRef.current = null;
+      setWakeBlockedReason(null);
+      handleUpdatePreferences({ wakeMicOff: true, handsFree: false });
+      if (silentUpdate) {
+        setLastSpokenInput("Stop listening");
+        setSpokenReply("Microphone turned off and saved. Click Mic: Off whenever you want me to listen again.");
+      }
+    },
+    [handleUpdatePreferences, stopWakeRecognizer]
+  );
+
+  const scheduleWakeResume = useCallback(
+    (delayMs = 350) => {
+      if (!wakeRecognitionSupported) return;
+      if (prefsRef.current.wakeMicOff || wakeBlockedRef.current !== null) return;
+      if (wakeRestartTimerRef.current !== null) {
+        window.clearTimeout(wakeRestartTimerRef.current);
+      }
+      wakeRestartTimerRef.current = window.setTimeout(() => {
+        wakeRestartTimerRef.current = null;
+        if (
+          !wakeRecognitionSupported ||
+          prefsRef.current.wakeMicOff ||
+          wakeBlockedRef.current !== null ||
+          wakeRecognizerRef.current ||
+          isListeningRef.current ||
+          isBusyRef.current ||
+          isJarvisSpeakingRef.current ||
+          isCurrentlySpeaking()
+        ) {
+          return;
+        }
+
+        const rec = createWakeWordRecognizer({
+          lang: prefsRef.current.language,
+          assistantName: prefsRef.current.assistantName,
+          shouldIgnoreTranscript: (transcript) =>
+            isJarvisSpeakingRef.current ||
+            isCurrentlySpeaking() ||
+            Date.now() < echoSuppressUntilRef.current ||
+            isBusyRef.current ||
+            isListeningRef.current ||
+            isLikelySelfEcho(transcript, recentSpokenTextsRef.current),
+          onStopCommand: () => {
+            handleTurnOffWakeMic(true);
+          },
+          onWake: (kind, query) => {
+            wakeRestartAttemptRef.current = 0;
+            wakeRecognizerRef.current = null;
+
+            if (kind === "wake_with_query" && query.trim()) {
+              if (isStopListeningCommand(query)) {
+                handleTurnOffWakeMic(true);
+                return;
+              }
+              setActiveView("voice");
+              void runVoiceAgentRef.current(query);
+              return;
+            }
+
+            // "Hey Jarvis" alone -> mute mic, say "Yes, Sudharsan", then take the question
+            const userLabel = prefsRef.current.userName.trim() || "Sudharsan";
+            const ackText = `Yes, ${userLabel}`;
+            setActiveView("voice");
+            setLastSpokenInput("Hey Jarvis");
+            setReplyError(null);
+            setVoiceError(null);
+            setSpokenReply(ackText);
+            userInterruptedRef.current = false;
+
+            const openQuestionMic = () => {
+              if (
+                userInterruptedRef.current ||
+                prefsRef.current.wakeMicOff ||
+                wakeBlockedRef.current !== null
+              ) {
+                return;
+              }
+              window.setTimeout(() => {
+                if (
+                  !userInterruptedRef.current &&
+                  !prefsRef.current.wakeMicOff &&
+                  !isBusyRef.current &&
+                  !isListeningRef.current
+                ) {
+                  startListeningRef.current(runVoiceAgentRef.current);
+                }
+              }, 200);
+            };
+
+            if (!prefsRef.current.speakReplies) {
+              openQuestionMic();
+              return;
+            }
+
+            isJarvisSpeakingRef.current = true;
+            recordSpokenPhrase(ackText);
+            setVoicePhase("speaking");
+            speakText(ackText, {
+              voiceURI: prefsRef.current.voiceURI,
+              lang: prefsRef.current.language,
+              engine: prefsRef.current.voiceEngine || "auto",
+              rate: prefsRef.current.speechRate,
+              pitch: prefsRef.current.speechPitch,
+              onStart: () => {
+                isJarvisSpeakingRef.current = true;
+                setVoicePhase("speaking");
+              },
+              onAutoplayBlocked: () => {
+                isJarvisSpeakingRef.current = false;
+                wakeBlockedRef.current = "autoplay";
+                setWakeBlockedReason("autoplay");
+                stopWakeRecognizer();
+                setVoicePhase("idle");
+              },
+              onEnd: () => {
+                isJarvisSpeakingRef.current = false;
+                echoSuppressUntilRef.current = Date.now() + 350;
+                setVoicePhase("idle");
+                openQuestionMic();
+              },
+            });
+          },
+          onBlocked: () => {
+            wakeRecognizerRef.current = null;
+            wakeBlockedRef.current = "mic";
+            setWakeBlockedReason("mic");
+          },
+          onEnd: (reason) => {
+            if (wakeRecognizerRef.current === rec) {
+              wakeRecognizerRef.current = null;
+            }
+            if (
+              (reason === "ended" || reason === "error") &&
+              !prefsRef.current.wakeMicOff &&
+              wakeBlockedRef.current === null &&
+              !isListeningRef.current &&
+              !isBusyRef.current &&
+              !isJarvisSpeakingRef.current
+            ) {
+              wakeRestartAttemptRef.current = Math.min(4, wakeRestartAttemptRef.current + 1);
+              const nextDelay = Math.min(1800, 220 * wakeRestartAttemptRef.current);
+              scheduleWakeResume(nextDelay);
+            }
+          },
+        });
+
+        if (!rec) return;
+        wakeRecognizerRef.current = rec;
+        try {
+          rec.start();
+          wakeRestartAttemptRef.current = 0;
+        } catch {
+          wakeRecognizerRef.current = null;
+          wakeBlockedRef.current = "mic";
+          setWakeBlockedReason("mic");
+        }
+      }, delayMs);
+    },
+    [handleTurnOffWakeMic, recordSpokenPhrase, stopWakeRecognizer, wakeRecognitionSupported]
+  );
+
+  const beginSpeakingGuard = useCallback(
+    (spokenText?: string) => {
+      isJarvisSpeakingRef.current = true;
+      stopWakeRecognizer();
+      if (spokenText) {
+        recordSpokenPhrase(spokenText);
+      }
+    },
+    [recordSpokenPhrase, stopWakeRecognizer]
+  );
+
+  const endSpeakingGuard = useCallback(() => {
+    isJarvisSpeakingRef.current = false;
+    echoSuppressUntilRef.current = Date.now() + 650;
+    setVoicePhase("idle");
+    scheduleWakeResume(650);
+  }, [scheduleWakeResume]);
+
   // Cleanup any active microphone/audio/fetch when unmounting
   useEffect(() => {
     return () => {
+      stopWakeRecognizer();
       recognizerRef.current?.abort();
       turnAbortRef.current?.abort();
+      activeSpeakerRef.current?.cancel();
+      activeSpeakerRef.current = null;
       stopSpeaking();
     };
-  }, []);
+  }, [stopWakeRecognizer]);
 
-  const speakWithPrefs = useCallback((text: string, overrideLang?: SupportedLang) => {
-    greetingStatusRef.current = "cancelled";
-    unlockVoicePlayback();
-    speakText(text, {
-      voiceURI: prefsRef.current.voiceURI,
-      lang: overrideLang || prefsRef.current.language,
-      rate: prefsRef.current.speechRate,
-      pitch: prefsRef.current.speechPitch,
-      onStart: () => setVoicePhase("speaking"),
-      onEnd: () => setVoicePhase("idle"),
-    });
-  }, []);
-
-  // Greet Sudharsan automatically on every open or refresh without hijacking button clicks
-  useEffect(() => {
-    if (greetedOnceRef.current) return;
-    greetedOnceRef.current = true;
-    if (!prefsRef.current.greetOnOpen || !prefsRef.current.speakReplies) {
+  const speakWithPrefs = useCallback(
+    (text: string, overrideLang?: SupportedLang) => {
       greetingStatusRef.current = "cancelled";
-      return;
-    }
-
-    const playGreeting = () => {
-      if (greetingStatusRef.current !== "pending") return;
-      if (isListeningRef.current || isBusyRef.current || isCurrentlySpeaking()) return;
-      greetingStatusRef.current = "played";
-      speakText(buildGreetingText(), {
+      unlockVoicePlayback();
+      beginSpeakingGuard(text);
+      speakText(text, {
         voiceURI: prefsRef.current.voiceURI,
-        lang: prefsRef.current.language,
+        lang: overrideLang || prefsRef.current.language,
+        engine: prefsRef.current.voiceEngine || "auto",
         rate: prefsRef.current.speechRate,
         pitch: prefsRef.current.speechPitch,
-        onStart: () => setVoicePhase("speaking"),
-        onEnd: () => setVoicePhase("idle"),
+        onStart: () => {
+          isJarvisSpeakingRef.current = true;
+          setVoicePhase("speaking");
+        },
+        onAutoplayBlocked: () => {
+          isJarvisSpeakingRef.current = false;
+          wakeBlockedRef.current = "autoplay";
+          setWakeBlockedReason("autoplay");
+          stopWakeRecognizer();
+          setVoicePhase("idle");
+        },
+        onEnd: () => {
+          endSpeakingGuard();
+        },
       });
-    };
+    },
+    [beginSpeakingGuard, endSpeakingGuard, stopWakeRecognizer]
+  );
 
-    const timerId = setTimeout(playGreeting, 600);
+  // Boot always-on Wake Standby automatically (unless remembered mic off, unsupported, or blocked)
+  useEffect(() => {
+    let cancelled = false;
 
-    // Only retry on passive background tap if autoplay blocked initial greeting (never hijack buttons/orb)
-    const onFirstGesture = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("button, a, input, textarea, select")) {
-        greetingStatusRef.current = "cancelled";
+    const boot = async () => {
+      if (!wakeRecognitionSupported) {
+        // Browser lacks Web Speech recognition; show Tap-to-speak and optionally play greeting
+        if (!greetedOnceRef.current) {
+          greetedOnceRef.current = true;
+          if (prefsRef.current.greetOnOpen && prefsRef.current.speakReplies) {
+            const autoplayOk = await probeAutoplayAllowed();
+            if (!cancelled && autoplayOk && greetingStatusRef.current === "pending") {
+              greetingStatusRef.current = "played";
+              beginSpeakingGuard(buildGreetingText());
+              speakText(buildGreetingText(), {
+                voiceURI: prefsRef.current.voiceURI,
+                lang: prefsRef.current.language,
+                engine: prefsRef.current.voiceEngine || "auto",
+                rate: prefsRef.current.speechRate,
+                pitch: prefsRef.current.speechPitch,
+                onStart: () => setVoicePhase("speaking"),
+                onEnd: () => endSpeakingGuard(),
+              });
+            }
+          }
+        }
         return;
       }
-      if (greetingStatusRef.current === "pending" && !isCurrentlySpeaking() && !isListeningRef.current) {
-        playGreeting();
-      }
-    };
-    window.addEventListener("pointerdown", onFirstGesture, { once: true });
 
-    return () => {
-      clearTimeout(timerId);
-      window.removeEventListener("pointerdown", onFirstGesture);
+      if (prefsRef.current.wakeMicOff) {
+        stopWakeRecognizer();
+        return;
+      }
+
+      if (prefsRef.current.speakReplies) {
+        const autoplayOk = await probeAutoplayAllowed();
+        if (cancelled) return;
+
+        if (!autoplayOk) {
+          wakeBlockedRef.current = "autoplay";
+          setWakeBlockedReason("autoplay");
+          return;
+        }
+      }
+
+      if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+        try {
+          const perm = await navigator.permissions.query({
+            name: "microphone" as PermissionName,
+          });
+          if (cancelled) return;
+          if (perm.state === "denied") {
+            wakeBlockedRef.current = "mic";
+            setWakeBlockedReason("mic");
+            return;
+          }
+        } catch {
+          // Permissions API optional across browsers
+        }
+      }
+
+      if (!greetedOnceRef.current) {
+        greetedOnceRef.current = true;
+        if (
+          prefsRef.current.greetOnOpen &&
+          prefsRef.current.speakReplies &&
+          greetingStatusRef.current === "pending"
+        ) {
+          const greeting = buildGreetingText();
+          greetingStatusRef.current = "played";
+          beginSpeakingGuard(greeting);
+          speakText(greeting, {
+            voiceURI: prefsRef.current.voiceURI,
+            lang: prefsRef.current.language,
+            engine: prefsRef.current.voiceEngine || "auto",
+            rate: prefsRef.current.speechRate,
+            pitch: prefsRef.current.speechPitch,
+            onStart: () => {
+              isJarvisSpeakingRef.current = true;
+              setVoicePhase("speaking");
+            },
+            onAutoplayBlocked: () => {
+              isJarvisSpeakingRef.current = false;
+              wakeBlockedRef.current = "autoplay";
+              setWakeBlockedReason("autoplay");
+              stopWakeRecognizer();
+              setVoicePhase("idle");
+            },
+            onEnd: () => {
+              endSpeakingGuard();
+            },
+          });
+          return;
+        }
+      }
+
+      scheduleWakeResume(200);
     };
-  }, [buildGreetingText]);
+
+    void boot();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    beginSpeakingGuard,
+    buildGreetingText,
+    endSpeakingGuard,
+    scheduleWakeResume,
+    stopWakeRecognizer,
+    wakeRecognitionSupported,
+  ]);
+
+  // Re-arm wake standby smoothly whenever language, assistant name, or wakeMicOff changes
+  useEffect(() => {
+    if (!wakeRecognitionSupported) return;
+    if (preferences.wakeMicOff) {
+      stopWakeRecognizer();
+      return;
+    }
+    if (wakeBlockedRef.current !== null) return;
+    if (isListeningRef.current || isBusyRef.current || isJarvisSpeakingRef.current) return;
+    stopWakeRecognizer();
+    scheduleWakeResume(220);
+  }, [
+    preferences.language,
+    preferences.assistantName,
+    preferences.wakeMicOff,
+    scheduleWakeResume,
+    stopWakeRecognizer,
+    wakeRecognitionSupported,
+  ]);
 
   useEffect(() => {
     if (!timerToast) return;
@@ -777,13 +1179,6 @@ export default function App() {
   const deleteTimerById = useCallback((id: string) => {
     setTimers((prev) => prev.filter((t) => t.id !== id));
   }, []);
-
-  const handleUpdatePreferences = useCallback(
-    (patch: Partial<JarvisPreferences>) => {
-      setPreferences((prev) => ({ ...prev, ...patch }));
-    },
-    []
-  );
 
   const buildSystemInstruction = useCallback((): string => {
     const p = prefsRef.current;
@@ -996,6 +1391,7 @@ export default function App() {
               humidity: args.humidity ? String(args.humidity) : undefined,
               wind: args.wind ? String(args.wind) : undefined,
               sources,
+              fetchedAt: Date.now(),
             });
             return { ok: true, displayedWeatherFor: location };
           }
@@ -1457,14 +1853,16 @@ export default function App() {
     [addTask, buildPendingBriefingText, saveNote, startTimer, handleUpdatePreferences]
   );
 
-  // Trigger voice listening session (Web Speech continuous + seamless HD Audio VAD fallback)
+  // Trigger voice listening session (Web Speech continuous + manual/failed-speech HD Audio fallback)
   const startListening = useCallback(
     (onFinalCommand: (text: string) => void) => {
       greetingStatusRef.current = "cancelled";
+      stopWakeRecognizer();
       setVoiceError(null);
       setReplyError(null);
       setAudioLevel(0);
       setInterimTranscript("");
+      isJarvisSpeakingRef.current = false;
       stopSpeaking();
       recognizerRef.current?.abort();
       recognizerRef.current = null;
@@ -1477,6 +1875,10 @@ export default function App() {
         const clean = raw.trim();
         if (!clean || submitted) return;
         submitted = true;
+        if (isStopListeningCommand(clean)) {
+          handleTurnOffWakeMic(true);
+          return;
+        }
         onFinalCommand(clean);
       };
 
@@ -1494,13 +1896,18 @@ export default function App() {
           },
           onEnd: () => {
             recognizerRef.current = null;
+            isListeningRef.current = false;
             setIsListening(false);
             setAudioLevel(0);
             setInterimTranscript("");
             setVoicePhase((prev) => (prev === "listening" ? "idle" : prev));
+            if (!submitted && !userInterruptedRef.current) {
+              scheduleWakeResume(450);
+            }
           },
         });
         if (!fallback) {
+          isListeningRef.current = false;
           setIsListening(false);
           setAudioLevel(0);
           setVoicePhase("idle");
@@ -1508,6 +1915,7 @@ export default function App() {
           return;
         }
         recognizerRef.current = fallback;
+        isListeningRef.current = true;
         setVoiceError(null);
         setInterimTranscript("Listening... speak now (auto-stops when done)");
         setIsListening(true);
@@ -1516,7 +1924,7 @@ export default function App() {
       };
 
       // If user explicitly chose HD Audio mode, or SpeechRecognition isn't present, use direct mic + Gemini
-      if (micModeRef.current === "hd") {
+      if (micModeRef.current === "hd" || !isSpeechRecognitionSupported()) {
         startAudioFallback();
         return;
       }
@@ -1536,48 +1944,54 @@ export default function App() {
           if (
             (code === "language-not-supported" ||
               code === "network" ||
-              code === "service-not-allowed" ||
               code === "audio-capture") &&
             isMediaRecorderSupported()
           ) {
             shouldFallback = true;
             return;
           }
-          if (code === "no-speech" && isMediaRecorderSupported() && !latestTranscript.trim()) {
-            shouldFallback = true;
+          if (code === "not-allowed" || code === "service-not-allowed") {
+            isListeningRef.current = false;
+            setIsListening(false);
+            setVoicePhase("idle");
+            wakeBlockedRef.current = "mic";
+            setWakeBlockedReason("mic");
+            return;
+          }
+          if (code === "no-speech") {
             return;
           }
           setVoiceError(msg);
-          if (code !== "no-speech") {
-            setIsListening(false);
-            setVoicePhase("idle");
-          }
         },
         onEnd: (finalCaptured) => {
           recognizerRef.current = null;
           const elapsed = Date.now() - startedAt;
-          const hasText = Boolean((finalCaptured || latestTranscript).trim());
+          const finalText = (finalCaptured || latestTranscript).trim();
+          const hasText = Boolean(finalText);
 
-          // Auto-switch to direct mic recording if Web Speech exited fast/empty or hit a service glitch
+          // Switch to HD fallback only when SpeechRecognition explicitly failed or exited abnormally fast
           if (
             !hasText &&
             !userInterruptedRef.current &&
             isMediaRecorderSupported() &&
-            (shouldFallback || elapsed < 1400)
+            (shouldFallback || elapsed < 1100)
           ) {
             shouldFallback = false;
             startAudioFallback();
             return;
           }
 
+          isListeningRef.current = false;
           setIsListening(false);
           setAudioLevel(0);
           setInterimTranscript("");
-          const finalText = (finalCaptured || latestTranscript).trim();
           if (finalText && !userInterruptedRef.current) {
             submitOnce(finalText);
           } else {
             setVoicePhase((prev) => (prev === "listening" ? "idle" : prev));
+            if (!userInterruptedRef.current) {
+              scheduleWakeResume(450);
+            }
           }
         },
       });
@@ -1589,6 +2003,7 @@ export default function App() {
 
       recognizerRef.current = rec;
       try {
+        isListeningRef.current = true;
         setIsListening(true);
         setVoicePhase("listening");
         // Small 110ms yield after stopSpeaking() avoids Windows/Bluetooth audio focus lock
@@ -1607,8 +2022,12 @@ export default function App() {
         startAudioFallback();
       }
     },
-    []
+    [handleTurnOffWakeMic, scheduleWakeResume, stopWakeRecognizer]
   );
+
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
 
   const runCustomSkill = useCallback((skill: CustomSkill) => {
     setLastSpokenInput(skill.triggerPhrase);
@@ -1621,6 +2040,9 @@ export default function App() {
       setSpokenReply(reply);
       if (prefsRef.current.speakReplies) {
         speakWithPrefs(reply);
+      } else {
+        setVoicePhase("idle");
+        scheduleWakeResume(450);
       }
       return;
     }
@@ -1639,6 +2061,9 @@ export default function App() {
       });
       if (prefsRef.current.speakReplies) {
         speakWithPrefs(`Here is your link for ${skill.name}.`);
+      } else {
+        setVoicePhase("idle");
+        scheduleWakeResume(450);
       }
       return;
     }
@@ -1653,8 +2078,11 @@ export default function App() {
     });
     if (prefsRef.current.speakReplies && skill.actionValue) {
       speakWithPrefs(skill.actionValue);
+    } else {
+      setVoicePhase("idle");
+      scheduleWakeResume(450);
     }
-  }, [speakWithPrefs]);
+  }, [scheduleWakeResume, speakWithPrefs]);
 
   const summarizeToolForVoice = useCallback(
     (name: string, args: Record<string, unknown>, result: Record<string, unknown>): string => {
@@ -1718,11 +2146,35 @@ export default function App() {
       const text = spokenText.trim();
       if (!text || isBusyRef.current) return;
 
+      if (isStopListeningCommand(text)) {
+        handleTurnOffWakeMic(true);
+        return;
+      }
+
+      const turnStartMs = performance.now();
+      const recordInstantTiming = () => {
+        const elapsed = Math.max(1, Math.round(performance.now() - turnStartMs));
+        setReplyTiming({ firstWordMs: elapsed, totalMs: elapsed });
+      };
+
+      const speakOrResumeWake = (phrase: string) => {
+        if (prefsRef.current.speakReplies && phrase.trim()) {
+          speakWithPrefs(phrase);
+        } else {
+          setVoicePhase("idle");
+          if (!userInterruptedRef.current) {
+            scheduleWakeResume(450);
+          }
+        }
+      };
+
+      activeSpeakerRef.current?.cancel();
+      activeSpeakerRef.current = null;
       unlockVoicePlayback();
       const lower = text.toLowerCase();
 
       // Instant local greeting fast-path (0ms response, zero quota cost)
-      const normalizedGreeting = lower.replace(/[^\p{L}\p{N}\s]/gu, "").trim();
+      const normalizedGreeting = lower.replace(/[^\p{L}\p{M}\p{N}\s]/gu, "").trim();
       const isSimpleGreeting =
         /^(hi|hey|hello|heyy|hai|hii|hey hi|hi jarvis|hey jarvis|hello jarvis|hey hi jarvis|hi buddy|good morning|good afternoon|good evening|vanakkam|வணக்கம்|namaste|नमस्ते|namaskaram|നമസ്കാരം|namaskara|ನಮಸ್ಕಾರ)(\s+(jarvis|friday|buddy))?$/i.test(
           normalizedGreeting
@@ -1734,9 +2186,8 @@ export default function App() {
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(reply);
-        if (prefsRef.current.speakReplies) {
-          speakWithPrefs(reply);
-        }
+        recordInstantTiming();
+        speakOrResumeWake(reply);
         return;
       }
 
@@ -1747,7 +2198,7 @@ export default function App() {
         ) && !/\b(add|create|delete|remove|complete|finish|calculate|weather|gold|silver|news|recipe|book|rapido|amazon|call)\b/i.test(lower);
       if (asksAbilities) {
         const name = prefsRef.current.userName.trim() || "Sudharsan";
-        const abilitiesSpeech = `Hi ${name}, I can talk and translate in 5 languages, read today's news, summarize videos, check live gold and silver rates, suggest cooking recipes, prepare Rapido or travel bookings, teach Python, Power BI, and SQL, guide Tamil Nadu land records, convert units or land cents offline, scan snippets for leaked secrets, scan with your camera, check weather and jobs, and track your tasks.`;
+        const abilitiesSpeech = `Hi ${name}, I can talk and translate in 5 languages with upgraded Tamil and local offline speech packs, read today's news, summarize videos, check live gold and silver rates, suggest cooking recipes, prepare Rapido or travel bookings, teach Python, Power BI, and SQL, guide Tamil Nadu land records, scan with your camera or full screen, and track your tasks.`;
         const alsoAsksTasks = /\b(pending|my tasks?|tasks?)\b/i.test(lower);
         const fullReply = alsoAsksTasks
           ? `${abilitiesSpeech} ${buildPendingBriefingText()}`
@@ -1757,6 +2208,7 @@ export default function App() {
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(fullReply);
+        recordInstantTiming();
         setActiveCard({
           kind: "info",
           title: "What Jarvis can do",
@@ -1765,10 +2217,8 @@ export default function App() {
           summary: "",
           sources: [],
         });
-        if (prefsRef.current.speakReplies) {
-          userInterruptedRef.current = false;
-          speakWithPrefs(fullReply);
-        }
+        userInterruptedRef.current = false;
+        speakOrResumeWake(fullReply);
         return;
       }
 
@@ -1780,9 +2230,8 @@ export default function App() {
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(reply);
-        if (prefsRef.current.speakReplies) {
-          speakWithPrefs(reply);
-        }
+        recordInstantTiming();
+        speakOrResumeWake(reply);
         return;
       }
 
@@ -1795,9 +2244,8 @@ export default function App() {
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(reply);
-        if (prefsRef.current.speakReplies) {
-          speakWithPrefs(reply);
-        }
+        recordInstantTiming();
+        speakOrResumeWake(reply);
         return;
       }
 
@@ -1811,7 +2259,8 @@ export default function App() {
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(reply);
-        if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+        recordInstantTiming();
+        speakOrResumeWake(reply);
         return;
       }
 
@@ -1826,13 +2275,43 @@ export default function App() {
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(reply);
+        recordInstantTiming();
         setActiveCard({
           kind: "action",
           title: "Task added",
           detail: created.title,
           navigateTo: "tasks",
         });
-        if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+        speakOrResumeWake(reply);
+        return;
+      }
+
+      // Instant local commands: timers, math, unit conversions, and unambiguous task operations
+      const localCmd = tryHandleLocalCommand(text, {
+        tasks: tasksRef.current,
+        timers: timersRef.current,
+        addTask,
+        toggleTaskById,
+        deleteTaskById,
+        startTimer,
+        toggleTimerById,
+        deleteTimerById,
+      });
+      if (localCmd) {
+        if (localCmd.navigateTo) {
+          setActiveView(localCmd.navigateTo);
+        } else {
+          setActiveView("voice");
+        }
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply(localCmd.reply);
+        recordInstantTiming();
+        if (localCmd.card) {
+          setActiveCard(localCmd.card);
+        }
+        speakOrResumeWake(localCmd.reply);
         return;
       }
 
@@ -1850,7 +2329,8 @@ export default function App() {
           setReplyError(null);
           setVoiceError(null);
           setSpokenReply(reply);
-          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+          recordInstantTiming();
+          speakOrResumeWake(reply);
           return;
         }
         if (rawTarget === "airmouse" || rawTarget === "air mouse") {
@@ -1861,7 +2341,8 @@ export default function App() {
           setReplyError(null);
           setVoiceError(null);
           setSpokenReply(reply);
-          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+          recordInstantTiming();
+          speakOrResumeWake(reply);
           return;
         }
         const mapView: Record<string, ViewId> = {
@@ -1883,7 +2364,8 @@ export default function App() {
           setReplyError(null);
           setVoiceError(null);
           setSpokenReply(reply);
-          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+          recordInstantTiming();
+          speakOrResumeWake(reply);
           return;
         }
       }
@@ -1902,63 +2384,130 @@ export default function App() {
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(reply);
-        if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+        recordInstantTiming();
+        speakOrResumeWake(reply);
         return;
       }
 
-      // Instant local calculator shortcut (zero API quota)
-      const calcMatch = text.match(/^(?:calculate|what(?:'s| is))\s+([0-9+\-*/().%\s]+)$/i);
-      if (calcMatch) {
-        try {
-          const expr = calcMatch[1].trim();
-          if (/[+\-*/%]/.test(expr)) {
-            const evaluated = evaluateExpression(expr);
-            const reply = `${expr} equals ${evaluated.formatted}.`;
-            setActiveView("voice");
-            setLastSpokenInput(text);
-            setReplyError(null);
-            setVoiceError(null);
-            setSpokenReply(reply);
-            setActiveCard({
-              kind: "action",
-              title: "Calculation",
-              detail: `${expr} = ${evaluated.formatted}`,
-            });
-            if (prefsRef.current.speakReplies) speakWithPrefs(reply);
-            return;
-          }
-        } catch {
-          // Fall through to normal agent if expression is ambiguous
-        }
-      }
-
-      // Instant live gold/silver rate shortcut via free no-key market proxy (zero Gemini quota)
-      if (/^(?:what(?:'s| is) (?:the )?)?(?:today(?:'s)? )?(?:live )?(?:gold|silver)(?: and silver)? (?:price|rate)(?: today)?$/i.test(normalizedGreeting)) {
+      // Cached Weather fast-path (5-minute server cache + Last updated timestamp)
+      const weatherMatch = text
+        .trim()
+        .match(
+          /^(?:what(?:'s| is) (?:the )?)?(?:current |today(?:'s)? )?weather(?:\s+(?:in|at|for)\s+(.+?))?(?:\s+(?:today|right now|now))?[?.!]*$/i
+        );
+      if (weatherMatch) {
+        turnAbortRef.current?.abort();
+        const weatherAbort = new AbortController();
+        turnAbortRef.current = weatherAbort;
+        isBusyRef.current = true;
+        userInterruptedRef.current = false;
         setActiveView("voice");
         setLastSpokenInput(text);
         setReplyError(null);
         setVoiceError(null);
+        setSpokenReply("");
+        setReplyTiming(null);
         setVoicePhase("thinking");
+        let wasAborted = false;
         try {
-          const liveRes = await fetch("/api/jarvis/finance/live");
+          const locationQuery = (weatherMatch[1] || "India").trim();
+          const wRes = await fetch("/api/jarvis/weather", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: weatherAbort.signal,
+            body: JSON.stringify({
+              location: locationQuery,
+              language: prefsRef.current.language,
+            }),
+          });
+          const wData = (await wRes.json()) as {
+            location?: string;
+            temperature?: string;
+            condition?: string;
+            humidity?: string;
+            wind?: string;
+            summary?: string;
+            sources?: WebSource[];
+            fetchedAt?: number;
+          };
+          if (wRes.ok && wData.summary) {
+            const reply = wData.summary;
+            setSpokenReply(reply);
+            recordInstantTiming();
+            setActiveCard({
+              kind: "weather",
+              location: wData.location || locationQuery,
+              temperature: wData.temperature,
+              condition: wData.condition,
+              humidity: wData.humidity,
+              wind: wData.wind,
+              summary: reply,
+              sources: Array.isArray(wData.sources) ? wData.sources : [],
+              fetchedAt: wData.fetchedAt || Date.now(),
+            });
+            speakOrResumeWake(reply);
+            return;
+          }
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") {
+            wasAborted = true;
+            setVoicePhase("idle");
+          }
+        } finally {
+          if (turnAbortRef.current === weatherAbort) turnAbortRef.current = null;
+          isBusyRef.current = false;
+          if (!wasAborted) {
+            setVoicePhase((prev) => (prev === "thinking" ? "idle" : prev));
+          }
+        }
+        if (wasAborted) return;
+      }
+
+      // Instant live gold/silver rate shortcut via cached free market proxy (zero Gemini quota)
+      if (/^(?:what(?:'s| is) (?:the )?)?(?:today(?:'s)? )?(?:live )?(?:gold|silver)(?: and silver)? (?:price|rate)(?: today)?$/i.test(normalizedGreeting)) {
+        turnAbortRef.current?.abort();
+        const goldAbort = new AbortController();
+        turnAbortRef.current = goldAbort;
+        isBusyRef.current = true;
+        userInterruptedRef.current = false;
+        setActiveView("voice");
+        setLastSpokenInput(text);
+        setReplyError(null);
+        setVoiceError(null);
+        setSpokenReply("");
+        setReplyTiming(null);
+        setVoicePhase("thinking");
+        let wasAborted = false;
+        try {
+          const liveRes = await fetch("/api/jarvis/finance/live", {
+            signal: goldAbort.signal,
+          });
           const liveData = (await liveRes.json()) as LiveGoldSnapshot & { error?: string };
           if (liveRes.ok && liveData.gold22kPerGramInr) {
             const reply = `Live international gold spot converted to rupees is about ₹${Math.round(liveData.gold22kPerGramInr).toLocaleString("en-IN")} per gram for 22K and ₹${Math.round(liveData.gold24kPerGramInr).toLocaleString("en-IN")} per gram for 24K.`;
             setSpokenReply(reply);
+            recordInstantTiming();
             setActiveCard({
               kind: "finance",
               snapshot: liveData,
               summary: reply,
             });
-            if (prefsRef.current.speakReplies) speakWithPrefs(reply);
-            else setVoicePhase("idle");
+            speakOrResumeWake(reply);
             return;
           }
-        } catch {
-          // Fall through to normal agent on transient error
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") {
+            wasAborted = true;
+            setVoicePhase("idle");
+          }
         } finally {
-          setVoicePhase((prev) => (prev === "thinking" ? "idle" : prev));
+          if (turnAbortRef.current === goldAbort) turnAbortRef.current = null;
+          isBusyRef.current = false;
+          if (!wasAborted) {
+            setVoicePhase((prev) => (prev === "thinking" ? "idle" : prev));
+          }
         }
+        if (wasAborted) return;
       }
 
       // Instant local custom skill match (self-update skills)
@@ -1967,6 +2516,7 @@ export default function App() {
       );
       if (matchedSkill) {
         runCustomSkill(matchedSkill);
+        recordInstantTiming();
         return;
       }
 
@@ -1984,7 +2534,8 @@ export default function App() {
           airMouse.stop();
           const reply = "Stopped Finger Air Mouse.";
           setSpokenReply(reply);
-          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+          recordInstantTiming();
+          speakOrResumeWake(reply);
         } else {
           setCameraMode("airmouse");
           setActiveView("camera");
@@ -1992,7 +2543,8 @@ export default function App() {
           const reply =
             "Opened Finger Air Mouse! Point your index finger at the webcam to move the cursor and pinch your thumb and index finger to select options.";
           setSpokenReply(reply);
-          if (prefsRef.current.speakReplies) speakWithPrefs(reply);
+          recordInstantTiming();
+          speakOrResumeWake(reply);
         }
         return;
       }
@@ -2029,13 +2581,14 @@ export default function App() {
           ...(depsList.length > 0 ? [`Installed packages: ${depsList.join(", ")}`] : []),
           ...updateHighlights,
         ];
-        const namesCount = depsList.length || 9;
-        const reply = `I have ${namesCount} runtime packages active, including @mediapipe/tasks-vision for live Finger Air Mouse, @google/genai with fast routing and Indian girl voice, React 19, Vite, and Express. My latest updates also include the top Gemini and Ollama switcher plus OpenUltron security and offline tools.`;
+        const namesCount = depsList.length || 10;
+        const reply = `I have ${namesCount} runtime packages active, including @mediapipe/tasks-vision for live Finger Air Mouse, @google/genai, React 19, Vite, and Express. My latest updates include the Tamil ta-IN voice pack, Local Device offline speech engine, and Windows jarvis_local_bridge speech commands.`;
         setActiveView("voice");
         setLastSpokenInput(text);
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(reply);
+        recordInstantTiming();
         setActiveCard({
           kind: "info",
           title: "Jarvis Packages & Recent Updates",
@@ -2052,9 +2605,7 @@ export default function App() {
           summary: reply,
           sources: [],
         });
-        if (prefsRef.current.speakReplies) {
-          speakWithPrefs(reply);
-        }
+        speakOrResumeWake(reply);
         return;
       }
 
@@ -2066,6 +2617,7 @@ export default function App() {
         setReplyError(null);
         setVoiceError(null);
         setSpokenReply(ultronResult.spokenSummary);
+        recordInstantTiming();
         setActiveCard({
           kind: "info",
           title: ultronResult.title,
@@ -2074,9 +2626,7 @@ export default function App() {
           summary: ultronResult.spokenSummary,
           sources: [],
         });
-        if (prefsRef.current.speakReplies) {
-          speakWithPrefs(ultronResult.spokenSummary);
-        }
+        speakOrResumeWake(ultronResult.spokenSummary);
         return;
       }
 
@@ -2090,15 +2640,66 @@ export default function App() {
 
       isBusyRef.current = true;
       userInterruptedRef.current = false;
+      stopWakeRecognizer();
       setActiveView("voice");
       setLastSpokenInput(outboundText);
       setSpokenReply("");
+      setReplyTiming(null);
       setReplyError(null);
       setVoiceError(null);
       setVoicePhase("thinking");
 
+      let speakerHandle: StreamingSpeakerHandle | null = null;
+      const cancelTurnSpeaker = () => {
+        speakerHandle?.cancel();
+        speakerHandle = null;
+        if (activeSpeakerRef.current) {
+          activeSpeakerRef.current.cancel();
+          activeSpeakerRef.current = null;
+        }
+        isJarvisSpeakingRef.current = false;
+      };
+
+      const ensureStreamingSpeaker = (): StreamingSpeakerHandle | null => {
+        if (!prefsRef.current.speakReplies || userInterruptedRef.current) return null;
+        if (speakerHandle) return speakerHandle;
+        beginSpeakingGuard();
+        const speaker = createStreamingSpeaker({
+          voiceURI: prefsRef.current.voiceURI,
+          lang: prefsRef.current.language,
+          engine: prefsRef.current.voiceEngine || "auto",
+          rate: prefsRef.current.speechRate,
+          pitch: prefsRef.current.speechPitch,
+          onStart: () => {
+            isJarvisSpeakingRef.current = true;
+            setVoicePhase("speaking");
+          },
+          onAutoplayBlocked: () => {
+            isJarvisSpeakingRef.current = false;
+            wakeBlockedRef.current = "autoplay";
+            setWakeBlockedReason("autoplay");
+            stopWakeRecognizer();
+            setVoicePhase("idle");
+          },
+          onEnd: () => {
+            if (activeSpeakerRef.current === speaker) {
+              activeSpeakerRef.current = null;
+            }
+            speakerHandle = null;
+            endSpeakingGuard();
+          },
+        });
+        speakerHandle = speaker;
+        activeSpeakerRef.current = speaker;
+        return speaker;
+      };
+
       try {
         const systemInstruction = buildSystemInstruction();
+        const historyPayload = [
+          ...conversationHistoryRef.current.slice(-7),
+          { role: "user" as const, content: outboundText },
+        ];
         let currentInput: Array<Record<string, unknown>> = [
           {
             type: "user_input",
@@ -2109,13 +2710,15 @@ export default function App() {
         const collectedSources = new Map<string, WebSource>();
         const toolSpokenFallbacks: string[] = [];
         let finalOutput = "";
+        let firstWordMs: number | null = null;
 
         for (let round = 0; round < 4; round++) {
           const roundCtrl = new AbortController();
           let roundTimedOut = false;
           const onOuterAbort = () => roundCtrl.abort();
           abortCtrl.signal.addEventListener("abort", onOuterAbort, { once: true });
-          const roundTimeoutMs = round === 0 ? 62000 : 40000;
+          // Server caps each turn across fallback models to 20s; client caps cleanly at 21.5s
+          const roundTimeoutMs = 21500;
           const timeoutId = window.setTimeout(() => {
             roundTimedOut = true;
             roundCtrl.abort();
@@ -2130,6 +2733,7 @@ export default function App() {
               signal: roundCtrl.signal,
               body: JSON.stringify({
                 input: currentInput,
+                history: round === 0 ? historyPayload : undefined,
                 systemInstruction,
                 geminiModel: prefsRef.current.geminiModel,
                 thinkingLevel: prefsRef.current.thinkingLevel,
@@ -2138,19 +2742,98 @@ export default function App() {
                 ollamaModel: prefsRef.current.ollamaModel,
               }),
             });
-            data = (await response.json()) as TurnApiResponse;
+
+            const contentType = response.headers.get("content-type") || "";
+            if (contentType.includes("application/x-ndjson") && response.body) {
+              const reader = response.body.getReader();
+              const decoder = new TextDecoder();
+              let ndjsonBuffer = "";
+              let roundText = "";
+              let donePayload: TurnApiResponse | null = null;
+              let streamErr: string | null = null;
+
+              const handleLine = (line: string) => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+                try {
+                  const evt = JSON.parse(trimmed) as Record<string, unknown>;
+                  if (evt.type === "delta" && typeof evt.text === "string" && evt.text) {
+                    roundText += evt.text;
+                    if (firstWordMs === null && roundText.trim()) {
+                      firstWordMs = Math.max(1, Math.round(performance.now() - turnStartMs));
+                    }
+                    setSpokenReply(roundText);
+                    if (firstWordMs !== null) {
+                      setReplyTiming({ firstWordMs });
+                    }
+                    const spk = ensureStreamingSpeaker();
+                    spk?.pushDelta(evt.text);
+                  } else if (evt.type === "error") {
+                    streamErr =
+                      typeof evt.error === "string" && evt.error.trim()
+                        ? evt.error.trim()
+                        : "Unable to get a response.";
+                  } else if (evt.type === "done") {
+                    donePayload = {
+                      id: typeof evt.id === "string" ? evt.id : null,
+                      outputText: typeof evt.outputText === "string" ? evt.outputText : roundText,
+                      steps: Array.isArray(evt.steps) ? (evt.steps as Array<Record<string, unknown>>) : [],
+                      functionCalls: Array.isArray(evt.functionCalls)
+                        ? (evt.functionCalls as TurnApiResponse["functionCalls"])
+                        : [],
+                      sources: Array.isArray(evt.sources) ? (evt.sources as WebSource[]) : [],
+                    };
+                  }
+                } catch {
+                  // Ignore malformed stream frame
+                }
+              };
+
+              while (true) {
+                const { done, value } = await reader.read();
+                if (value) {
+                  ndjsonBuffer += decoder.decode(value, { stream: true });
+                  const lines = ndjsonBuffer.split("\n");
+                  ndjsonBuffer = lines.pop() ?? "";
+                  for (const ln of lines) {
+                    handleLine(ln);
+                  }
+                }
+                if (done) break;
+              }
+              ndjsonBuffer += decoder.decode();
+              if (ndjsonBuffer.trim()) {
+                handleLine(ndjsonBuffer);
+              }
+
+              if (streamErr) {
+                cancelTurnSpeaker();
+                throw new Error(streamErr);
+              }
+
+              data = donePayload || {
+                id: null,
+                outputText: roundText,
+                steps: [],
+                functionCalls: [],
+                sources: [],
+              };
+            } else {
+              data = (await response.json()) as TurnApiResponse;
+            }
           } catch (roundErr) {
             window.clearTimeout(timeoutId);
             abortCtrl.signal.removeEventListener("abort", onOuterAbort);
             if (abortCtrl.signal.aborted) {
               throw roundErr;
             }
+            cancelTurnSpeaker();
             if (toolSpokenFallbacks.length > 0) {
               finalOutput = toolSpokenFallbacks.join(" ");
               break;
             }
             if (roundTimedOut) {
-              throw new Error("Jarvis took too long to respond. Please try again.");
+              throw new Error("Jarvis did not respond within 20 seconds. Please try again.");
             }
             throw roundErr;
           }
@@ -2159,6 +2842,7 @@ export default function App() {
           abortCtrl.signal.removeEventListener("abort", onOuterAbort);
 
           if (!response.ok) {
+            cancelTurnSpeaker();
             if (toolSpokenFallbacks.length > 0) {
               finalOutput = toolSpokenFallbacks.join(" ");
               break;
@@ -2175,6 +2859,8 @@ export default function App() {
           }
 
           if (data.functionCalls && data.functionCalls.length > 0) {
+            // Cancel any partial pre-tool utterance so final response speaks cleanly
+            cancelTurnSpeaker();
             const sourceList = Array.from(collectedSources.values());
             const resultSteps: Array<Record<string, unknown>> = [];
             for (const fc of data.functionCalls) {
@@ -2203,6 +2889,18 @@ export default function App() {
           finalOutput = toolSpokenFallbacks.join(" ");
         }
 
+        const totalMs = Math.max(1, Math.round(performance.now() - turnStartMs));
+        setReplyTiming({
+          firstWordMs: firstWordMs ?? totalMs,
+          totalMs,
+        });
+
+        conversationHistoryRef.current = [
+          ...conversationHistoryRef.current,
+          { role: "user" as const, content: outboundText },
+          { role: "assistant" as const, content: finalOutput },
+        ].slice(-8);
+
         const sourceList = Array.from(collectedSources.values());
         // Attach latest grounded web citations if an active card doesn't already have them
         if (sourceList.length > 0) {
@@ -2225,38 +2923,43 @@ export default function App() {
 
         setSpokenReply(finalOutput);
 
-        if (prefsRef.current.speakReplies && finalOutput) {
-          speakText(finalOutput, {
-            voiceURI: prefsRef.current.voiceURI,
-            lang: prefsRef.current.language,
-            rate: prefsRef.current.speechRate,
-            pitch: prefsRef.current.speechPitch,
-            onStart: () => setVoicePhase("speaking"),
-            onEnd: () => {
-              setVoicePhase("idle");
-              if (
-                prefsRef.current.handsFree &&
-                !userInterruptedRef.current &&
-                activeViewRef.current === "voice"
-              ) {
-                setTimeout(() => {
-                  if (
-                    !isBusyRef.current &&
-                    !isListeningRef.current &&
-                    prefsRef.current.handsFree &&
-                    !userInterruptedRef.current &&
-                    activeViewRef.current === "voice"
-                  ) {
-                    startListening(runVoiceAgent);
-                  }
-                }, 550);
-              }
-            },
-          });
+        if (prefsRef.current.speakReplies && finalOutput && !userInterruptedRef.current) {
+          recordSpokenPhrase(finalOutput);
+          if (speakerHandle) {
+            speakerHandle.finish();
+          } else {
+            beginSpeakingGuard(finalOutput);
+            speakText(finalOutput, {
+              voiceURI: prefsRef.current.voiceURI,
+              lang: prefsRef.current.language,
+              engine: prefsRef.current.voiceEngine || "auto",
+              rate: prefsRef.current.speechRate,
+              pitch: prefsRef.current.speechPitch,
+              onStart: () => {
+                isJarvisSpeakingRef.current = true;
+                setVoicePhase("speaking");
+              },
+              onAutoplayBlocked: () => {
+                isJarvisSpeakingRef.current = false;
+                wakeBlockedRef.current = "autoplay";
+                setWakeBlockedReason("autoplay");
+                stopWakeRecognizer();
+                setVoicePhase("idle");
+              },
+              onEnd: () => {
+                endSpeakingGuard();
+              },
+            });
+          }
         } else {
+          cancelTurnSpeaker();
           setVoicePhase("idle");
+          if (!userInterruptedRef.current) {
+            scheduleWakeResume(450);
+          }
         }
       } catch (err) {
+        cancelTurnSpeaker();
         if (err instanceof Error && err.name === "AbortError") {
           setVoicePhase("idle");
         } else {
@@ -2265,49 +2968,101 @@ export default function App() {
           setReplyError(message);
           setVoicePhase("idle");
         }
+        if (!userInterruptedRef.current) {
+          scheduleWakeResume(500);
+        }
       } finally {
         if (turnAbortRef.current === abortCtrl) turnAbortRef.current = null;
         isBusyRef.current = false;
       }
     },
     [
+      addTask,
+      airMouse,
+      beginSpeakingGuard,
       buildGreetingText,
       buildPendingBriefingText,
       buildSystemInstruction,
+      deleteTaskById,
+      deleteTimerById,
+      endSpeakingGuard,
       executeAgentTool,
+      handleTurnOffWakeMic,
+      handleUpdatePreferences,
+      recordSpokenPhrase,
       runCustomSkill,
+      scheduleWakeResume,
       speakWithPrefs,
       startListening,
+      startTimer,
+      stopWakeRecognizer,
       summarizeToolForVoice,
+      toggleTaskById,
+      toggleTimerById,
     ]
   );
+
+  useEffect(() => {
+    runVoiceAgentRef.current = runVoiceAgent;
+  }, [runVoiceAgent]);
+
+  const handleStartJarvis = useCallback(() => {
+    unlockVoicePlayback();
+    wakeBlockedRef.current = null;
+    setWakeBlockedReason(null);
+    userInterruptedRef.current = false;
+    handleUpdatePreferences({ wakeMicOff: false, handsFree: true });
+    if (
+      prefsRef.current.greetOnOpen &&
+      prefsRef.current.speakReplies &&
+      greetingStatusRef.current === "pending"
+    ) {
+      const greeting = buildGreetingText();
+      greetingStatusRef.current = "played";
+      speakWithPrefs(greeting);
+      return;
+    }
+    scheduleWakeResume(120);
+  }, [buildGreetingText, handleUpdatePreferences, scheduleWakeResume, speakWithPrefs]);
 
   const handleOrbPress = useCallback(() => {
     greetingStatusRef.current = "cancelled";
     unlockVoicePlayback();
+    if (wakeBlockedRef.current !== null) {
+      handleStartJarvis();
+      return;
+    }
     if (isListening) {
       // Stop gracefully so any captured speech/audio submits right away
       recognizerRef.current?.stop();
       return;
     }
     if (voicePhase === "thinking") {
-      // Cancel pending request so orb is never stuck/inaccessible
+      // Cancel pending request & partial speech so orb is never stuck
       userInterruptedRef.current = true;
       turnAbortRef.current?.abort();
       turnAbortRef.current = null;
+      activeSpeakerRef.current?.cancel();
+      activeSpeakerRef.current = null;
+      isJarvisSpeakingRef.current = false;
+      stopSpeaking();
       isBusyRef.current = false;
       setVoicePhase("idle");
+      scheduleWakeResume(500);
       return;
     }
     if (voicePhase === "speaking") {
       // Interrupt speaking AND immediately start listening when tapping the center Speak orb
+      activeSpeakerRef.current?.cancel();
+      activeSpeakerRef.current = null;
+      isJarvisSpeakingRef.current = false;
       stopSpeaking();
       setVoicePhase("idle");
       startListening(runVoiceAgent);
       return;
     }
     startListening(runVoiceAgent);
-  }, [isListening, voicePhase, startListening, runVoiceAgent]);
+  }, [handleStartJarvis, isListening, voicePhase, scheduleWakeResume, startListening, runVoiceAgent]);
 
   // Spacebar push-to-talk shortcut on Voice screen
   useEffect(() => {
@@ -2326,9 +3081,17 @@ export default function App() {
 
   const handleStopSpeaking = useCallback(() => {
     userInterruptedRef.current = true;
+    turnAbortRef.current?.abort();
+    turnAbortRef.current = null;
+    isBusyRef.current = false;
+    activeSpeakerRef.current?.cancel();
+    activeSpeakerRef.current = null;
+    isJarvisSpeakingRef.current = false;
+    echoSuppressUntilRef.current = Date.now() + 650;
     stopSpeaking();
     setVoicePhase("idle");
-  }, []);
+    scheduleWakeResume(650);
+  }, [scheduleWakeResume]);
 
   const handleReplayReply = useCallback(() => {
     if (!spokenReply) return;
@@ -2662,23 +3425,44 @@ export default function App() {
               language={preferences.language}
               openTasksCount={openTasksCount}
               voicePhase={voicePhase}
+              micStatus={
+                (!wakeRecognitionSupported
+                  ? "unsupported"
+                  : preferences.wakeMicOff
+                  ? "off"
+                  : wakeBlockedReason !== null
+                  ? "blocked"
+                  : voicePhase === "speaking"
+                  ? "speaking"
+                  : voicePhase === "thinking"
+                  ? "thinking"
+                  : isListening
+                  ? "listening"
+                  : "standby") satisfies MicStatus
+              }
+              wakeBlockedReason={wakeBlockedReason}
               speechSupported={speechSupported}
+              wakeSupported={wakeRecognitionSupported}
               isListening={isListening}
               audioLevel={audioLevel}
               micMode={micMode}
-              handsFree={preferences.handsFree}
+              handsFree={!preferences.wakeMicOff}
               airMouseActive={airMouse.state.active}
               lastSpokenInput={lastSpokenInput}
               interimTranscript={interimTranscript}
               spokenReply={spokenReply}
+              replyTiming={replyTiming}
               replyError={replyError}
               voiceError={voiceError}
               activeCard={activeCard}
               mailDraft={mailDraft}
               onChangeLanguage={(lang: SupportedLang) => {
                 greetingStatusRef.current = "cancelled";
+                stopWakeRecognizer();
                 stopSpeaking();
                 recognizerRef.current?.abort();
+                isListeningRef.current = false;
+                isJarvisSpeakingRef.current = false;
                 setIsListening(false);
                 setAudioLevel(0);
                 setVoicePhase("idle");
@@ -2705,10 +3489,19 @@ export default function App() {
               onShowAbilities={handleShowAbilities}
               onTriggerBriefingCall={handleTriggerBriefingCall}
               onOrbPress={handleOrbPress}
+              onStartJarvis={handleStartJarvis}
               onRunTextCommand={runVoiceAgent}
-              onToggleHandsFree={() =>
-                handleUpdatePreferences({ handsFree: !preferences.handsFree })
-              }
+              onToggleHandsFree={() => {
+                if (preferences.wakeMicOff) {
+                  unlockVoicePlayback();
+                  wakeBlockedRef.current = null;
+                  setWakeBlockedReason(null);
+                  handleUpdatePreferences({ wakeMicOff: false, handsFree: true });
+                  scheduleWakeResume(120);
+                } else {
+                  handleTurnOffWakeMic(true);
+                }
+              }}
               onReplayReply={handleReplayReply}
               onStopSpeaking={handleStopSpeaking}
               onSpeakText={(text: string) => speakWithPrefs(text)}
@@ -2719,7 +3512,15 @@ export default function App() {
             />
           )}
 
-          {activeView === "professor" && (
+          {activeView !== "voice" && (
+            <Suspense
+              fallback={
+                <div className="h-full flex items-center justify-center text-sm text-slate-500 dark:text-sky-200/70">
+                  Loading...
+                </div>
+              }
+            >
+              {activeView === "professor" && (
             <ProfessorView
               lessons={professorLessons}
               language={preferences.language}
@@ -3066,6 +3867,8 @@ export default function App() {
               onImportSnapshot={handleImportSnapshot}
               onResetAllData={handleResetAllData}
             />
+          )}
+            </Suspense>
           )}
         </div>
       </main>

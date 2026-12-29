@@ -47,6 +47,21 @@ export const INITIAL_CONTACTS: ContactItem[] = [];
 export const INITIAL_TASKS: TaskItem[] = [];
 export const INITIAL_PACKAGE_UPDATES: PackageUpdateResult[] = [
   {
+    id: "builtin-pkg-tamil-local-voice",
+    topic: "Tamil Voice Package (ta-IN) & Local Offline Speech Engine",
+    summary:
+      "Upgraded Tamil (ta-IN) & local device speech packages: Microsoft Pallavi / Google தமிழ் detection, Tamil number/unit speech normalization, Auto / Local Device / Neural Cloud voice engine selector, plus pyttsx3 & edge-tts Tamil support in jarvis_local_bridge.py.",
+    knowledgeNote:
+      "Added inspectInstalledVoices, normalizeSpeechUnitsForLang, VoiceEngineMode (auto/local/neural), and offline Tamil TTS commands in jarvis_local_bridge.py.",
+    targetFilePath: "src/lib/voice.ts",
+    installCommand: "pip install pyttsx3 edge-tts",
+    codePatch: "// Active in Jarvis: src/lib/voice.ts + SettingsView.tsx + jarvis_local_bridge.py",
+    skillName: "Tamil & Local Voice Engine",
+    triggerPhrase: "test tamil voice",
+    sources: [],
+    createdAt: 1735057000000,
+  },
+  {
     id: "builtin-pkg-mediapipe",
     topic: "@mediapipe/tasks-vision (^1.5.0) — Finger Air Mouse",
     summary:
@@ -128,7 +143,9 @@ export const DEFAULT_PREFERENCES: JarvisPreferences = {
   thinkingLevel: "low",
   speakReplies: true,
   handsFree: false,
+  wakeMicOff: false,
   voiceURI: "",
+  voiceEngine: "auto",
   speechRate: 1.0,
   speechPitch: 1.08,
   defaultMarketplace: "amazon.in",
@@ -251,7 +268,7 @@ export const INITIAL_PROFESSOR_LESSONS: ProfessorLesson[] = [
 ];
 
 export const ABILITIES_OVERVIEW: string[] = [
-  "Voice-first companion & female voice speaking English, Tamil, Malayalam, Kannada, and Hindi",
+  "Voice-first companion with upgraded Tamil (ta-IN) voice pack, Local Device offline speech engine & Cloud Neural Indian female voice across English, Tamil, Malayalam, Kannada, and Hindi",
   "Two-way Translator across all 5 languages (speak & listen both ways)",
   "Video Summarizer: upload a clip or paste a link to get summaries & takeaways in all 5 languages",
   "Deep Research & Document Vault: structured downloadable MD/TXT reports (with TNREGINET official mode) and PDF/TXT/CSV document Q&A",
@@ -262,7 +279,7 @@ export const ABILITIES_OVERVIEW: string[] = [
   "Professor Mode teaching Python, Power BI, SQL, or any topic with code examples, exercises & quizzes",
   "Self-Update Package & Code Studio: learns new topics into local brain, creates downloadable VS Code patches & explains open-source code line by line",
   "Jobs Search & Cursor Auto-Apply Script helper (generates safe local Python mouse/keyboard script + tracks applications)",
-  "Windows Apps launchers & Local Python Companion (openWakeWord 'Hey Jarvis', CPU/RAM/GPU monitor, Windows brightness/volume scripts from Ollama_Friday_ai)",
+  "Windows Apps launchers & Local Python Companion (openWakeWord 'Hey Jarvis', local pyttsx3/edge-tts Tamil speech, CPU/RAM/GPU monitor, Windows brightness/volume scripts)",
   "Tamil Nadu Land Legal Brain (Patta, Chitta, EC, Sale Deed, DTCP/CMDA with online research & YouTube guides)",
   "Camera object scanner + Full-Screen End-to-End Vision Analyzer (sees your entire screen, open apps, tabs & running tasks) + Precision Finger Air Mouse (One-Euro stabilized across tabs & Windows jarvis_hand_mouse.py)",
   "Doctor health tips with YouTube videos, Live weather, Low-cost Amazon search, Local mail reader & iOS briefing calls",

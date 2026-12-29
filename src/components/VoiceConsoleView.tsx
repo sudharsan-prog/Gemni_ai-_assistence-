@@ -19,6 +19,7 @@ import { SUPPORTED_LANGUAGES } from "../types/jarvis";
 import type {
   AgentCardPayload,
   LocalEmailDraft,
+  MicStatus,
   SupportedLang,
   ViewId,
   VoicePhase,
@@ -30,7 +31,10 @@ interface VoiceConsoleViewProps {
   language: SupportedLang;
   openTasksCount: number;
   voicePhase: VoicePhase;
+  micStatus: MicStatus;
+  wakeBlockedReason: "mic" | "autoplay" | null;
   speechSupported: boolean;
+  wakeSupported: boolean;
   isListening: boolean;
   audioLevel?: number;
   micMode?: "auto" | "hd";
@@ -39,6 +43,7 @@ interface VoiceConsoleViewProps {
   lastSpokenInput: string;
   interimTranscript: string;
   spokenReply: string;
+  replyTiming?: { firstWordMs: number; totalMs?: number } | null;
   replyError: string | null;
   voiceError: string | null;
   activeCard: AgentCardPayload | null;
@@ -50,6 +55,7 @@ interface VoiceConsoleViewProps {
   onShowAbilities: () => void;
   onTriggerBriefingCall: () => void;
   onOrbPress: () => void;
+  onStartJarvis: () => void;
   onRunTextCommand: (text: string) => void;
   onToggleHandsFree: () => void;
   onReplayReply: () => void;
@@ -67,7 +73,10 @@ export function VoiceConsoleView({
   language,
   openTasksCount,
   voicePhase,
+  micStatus,
+  wakeBlockedReason,
   speechSupported,
+  wakeSupported,
   isListening,
   audioLevel = 0,
   micMode = "auto",
@@ -76,6 +85,7 @@ export function VoiceConsoleView({
   lastSpokenInput,
   interimTranscript,
   spokenReply,
+  replyTiming = null,
   replyError,
   voiceError,
   activeCard,
@@ -87,6 +97,7 @@ export function VoiceConsoleView({
   onShowAbilities,
   onTriggerBriefingCall,
   onOrbPress,
+  onStartJarvis,
   onRunTextCommand,
   onToggleHandsFree,
   onReplayReply,
@@ -148,15 +159,23 @@ export function VoiceConsoleView({
     }
   };
   const displayName = userName.trim() || "Sudharsan";
-  const phaseLabel =
-    voicePhase === "listening"
-      ? "Listening — tap to send"
-      : voicePhase === "thinking"
-      ? "Thinking — tap to cancel"
-      : voicePhase === "speaking"
-      ? "Speaking — tap orb to speak"
+  const micStatusLabel =
+    micStatus === "listening"
+      ? "Listening for your question..."
+      : micStatus === "thinking"
+      ? "Thinking — press Stop to cancel"
+      : micStatus === "speaking"
+      ? "Speaking — mic muted (use Stop button to cancel)"
+      : micStatus === "standby"
+      ? `Always-on standby · Say "Hey Jarvis" ("Stop listening" to turn off)`
+      : micStatus === "off"
+      ? "Mic off (saved) · Turn Wake Mic back on when ready"
+      : micStatus === "blocked"
+      ? wakeBlockedReason === "mic"
+        ? "Microphone permission needed for always-on listening"
+        : "Browser paused autoplay — click Start Jarvis once"
       : speechSupported
-      ? "Tap orb or click here to speak"
+      ? "Wake word unavailable in this browser — tap to speak"
       : "Voice input unavailable in this browser";
 
   const activeTranscript = isListening
@@ -250,28 +269,59 @@ export function VoiceConsoleView({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onOrbPress}
-            className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors ${
-              isListening
-                ? "bg-sky-500/20 text-sky-900 dark:text-sky-100 border border-sky-400/50"
-                : voicePhase === "speaking"
-                ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/40"
-                : voicePhase === "thinking"
-                ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/40"
-                : "border border-sky-200/80 dark:border-sky-400/25 bg-white/70 dark:bg-[#071936]/70 text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15"
-            }`}
-          >
-            {isListening ? (
-              <MicOff className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300" />
-            ) : (
-              <Mic className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-            )}
-            <span>{phaseLabel}</span>
-          </button>
+          {micStatus === "blocked" ? (
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={onStartJarvis}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Mic className="w-4 h-4" />
+                <span>Start Jarvis</span>
+              </button>
+              <p className="text-xs text-slate-600 dark:text-sky-200/80 text-center">
+                {micStatusLabel}
+              </p>
+            </div>
+          ) : micStatus === "unsupported" ? (
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={onOrbPress}
+                disabled={!speechSupported}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium border border-sky-200/80 dark:border-sky-400/25 bg-white/75 dark:bg-[#071936]/75 text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Mic className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <span>{speechSupported ? "Tap to speak" : "Voice input unavailable"}</span>
+              </button>
+              <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
+                {micStatusLabel}
+              </p>
+            </div>
+          ) : (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+                micStatus === "listening" || micStatus === "standby"
+                  ? "bg-sky-500/15 text-sky-900 dark:text-sky-100 border border-sky-400/45"
+                  : micStatus === "speaking"
+                  ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/40"
+                  : micStatus === "thinking"
+                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/40"
+                  : "border border-sky-200/80 dark:border-sky-400/25 bg-white/70 dark:bg-[#071936]/70 text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              {micStatus === "off" || micStatus === "speaking" ? (
+                <MicOff className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <Mic className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-300" />
+              )}
+              <span>{micStatusLabel}</span>
+            </div>
+          )}
 
-          {/* Clean voice controls (no quick command tabs below) */}
+          {/* Clean voice controls */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
@@ -300,19 +350,21 @@ export function VoiceConsoleView({
               <span>Briefing call</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onToggleHandsFree}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 backdrop-blur-sm ${
-                handsFree
-                  ? "bg-sky-500/20 text-sky-900 dark:text-sky-100 border border-sky-400/50"
-                  : "border border-sky-200/80 dark:border-sky-400/20 bg-white/65 dark:bg-[#071936]/62 text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15"
-              }`}
-              aria-pressed={handsFree}
-            >
-              <Repeat className="w-3.5 h-3.5" />
-              <span>Hands-free</span>
-            </button>
+            {wakeSupported && (
+              <button
+                type="button"
+                onClick={onToggleHandsFree}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 backdrop-blur-sm ${
+                  handsFree
+                    ? "bg-sky-500/20 text-sky-900 dark:text-sky-100 border border-sky-400/50"
+                    : "border border-sky-200/80 dark:border-sky-400/20 bg-white/65 dark:bg-[#071936]/62 text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15"
+                }`}
+                aria-pressed={handsFree}
+              >
+                <Repeat className="w-3.5 h-3.5" />
+                <span>{handsFree ? "Mic: Always-on" : "Mic: Off"}</span>
+              </button>
+            )}
 
             {onToggleMicMode && (
               <button
@@ -356,11 +408,11 @@ export function VoiceConsoleView({
               </button>
             )}
 
-            {voicePhase === "speaking" ? (
+            {voicePhase === "speaking" || voicePhase === "thinking" ? (
               <button
                 type="button"
                 onClick={onStopSpeaking}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/20 border border-emerald-400/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/30 transition-colors whitespace-nowrap shrink-0 backdrop-blur-sm"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/15 border border-red-400/40 text-red-700 dark:text-red-200 hover:bg-red-500/25 transition-colors whitespace-nowrap shrink-0 backdrop-blur-sm"
               >
                 <Square className="w-3 h-3 fill-current" />
                 <span>Stop</span>
@@ -469,9 +521,20 @@ export function VoiceConsoleView({
               <p className="text-sm text-red-600 dark:text-red-400">{replyError}</p>
             ) : (
               spokenReply && (
-                <p className="text-[16px] sm:text-[17px] leading-[1.65] text-slate-800 dark:text-slate-100 font-normal">
-                  {spokenReply}
-                </p>
+                <div className="space-y-1">
+                  <p className="text-[16px] sm:text-[17px] leading-[1.65] text-slate-800 dark:text-slate-100 font-normal">
+                    {spokenReply}
+                  </p>
+                  {replyTiming && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      First word: {replyTiming.firstWordMs < 1000 ? `${replyTiming.firstWordMs} ms` : `${(replyTiming.firstWordMs / 1000).toFixed(2)} s`}
+                      {" · "}
+                      {typeof replyTiming.totalMs === "number"
+                        ? `Total: ${replyTiming.totalMs < 1000 ? `${replyTiming.totalMs} ms` : `${(replyTiming.totalMs / 1000).toFixed(2)} s`}`
+                        : "Streaming..."}
+                    </p>
+                  )}
+                </div>
               )
             )}
           </div>
