@@ -384,7 +384,10 @@ export default function App() {
     installedPackagesRef.current = installedPackages;
   }, [installedPackages]);
 
+  const packagesFetchedRef = useRef(false);
   useEffect(() => {
+    if (packagesFetchedRef.current) return;
+    packagesFetchedRef.current = true;
     fetch("/api/jarvis/packages")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -1202,8 +1205,9 @@ export default function App() {
 
     return [
       `You are ${p.assistantName || "Jarvis"}, a warm, caring female personal voice AI assistant and close buddy to ${p.userName.trim() || "Sudharsan"}.`,
-      `Respond naturally in ${langInfo.label} (${langInfo.nativeLabel}) unless asked to translate.`,
-      "VOICE-ONLY interface: keep replies crisp and conversational (2 to 4 clear sentences) with no markdown tables or raw URLs.",
+      `CRITICAL LANGUAGE RULE: ALWAYS respond strictly in ${langInfo.label} (${langInfo.nativeLabel}) script — even when the user speaks Tanglish/Manglish/Kanglish/Hinglish or mixes English words. Never switch to Malayalam, Kannada, Hindi, or another script unless explicitly asked to translate.`,
+      "ACCURACY RULE: Be direct and truthful. If you are unsure of a live fact or local system state, say so briefly instead of guessing.",
+      "VOICE-ONLY interface: keep replies crisp and conversational (1 to 3 clear sentences) with no markdown tables or raw URLs.",
       `Use the appropriate tool whenever an action or card helps (weather -> get_weather, gold/silver -> get_gold_price, news -> get_today_news, recipes -> get_cooking_recipe, Amazon -> search_amazon using '${p.defaultMarketplace}', jobs -> search_jobs, TN land legal -> study_tn_land, health -> get_health_tips, bookings -> prepare_booking, teaching -> teach_lesson, Windows script -> plan_windows_action, tasks/notes/timers/calc/theme/call/mail/camera/video/package/info_card).`,
       `Local email draft loaded: ${hasDraftMail ? "YES" : "NO"}.`,
       p.customInstructions.trim()
@@ -2697,7 +2701,9 @@ export default function App() {
       try {
         const systemInstruction = buildSystemInstruction();
         const historyPayload = [
-          ...conversationHistoryRef.current.slice(-7),
+          ...conversationHistoryRef.current
+            .slice(-5)
+            .map((m) => ({ role: m.role, content: m.content.slice(0, 500) })),
           { role: "user" as const, content: outboundText },
         ];
         let currentInput: Array<Record<string, unknown>> = [
@@ -2751,6 +2757,18 @@ export default function App() {
               let roundText = "";
               let donePayload: TurnApiResponse | null = null;
               let streamErr: string | null = null;
+              let rafFlushId: number | null = null;
+
+              const flushStreamReply = () => {
+                if (rafFlushId !== null) {
+                  window.cancelAnimationFrame(rafFlushId);
+                  rafFlushId = null;
+                }
+                setSpokenReply(roundText);
+                if (firstWordMs !== null) {
+                  setReplyTiming({ firstWordMs });
+                }
+              };
 
               const handleLine = (line: string) => {
                 const trimmed = line.trim();
@@ -2759,12 +2777,12 @@ export default function App() {
                   const evt = JSON.parse(trimmed) as Record<string, unknown>;
                   if (evt.type === "delta" && typeof evt.text === "string" && evt.text) {
                     roundText += evt.text;
-                    if (firstWordMs === null && roundText.trim()) {
+                    const isFirst = firstWordMs === null && Boolean(roundText.trim());
+                    if (isFirst) {
                       firstWordMs = Math.max(1, Math.round(performance.now() - turnStartMs));
-                    }
-                    setSpokenReply(roundText);
-                    if (firstWordMs !== null) {
-                      setReplyTiming({ firstWordMs });
+                      flushStreamReply();
+                    } else if (rafFlushId === null) {
+                      rafFlushId = window.requestAnimationFrame(flushStreamReply);
                     }
                     const spk = ensureStreamingSpeaker();
                     spk?.pushDelta(evt.text);
@@ -2805,6 +2823,7 @@ export default function App() {
               if (ndjsonBuffer.trim()) {
                 handleLine(ndjsonBuffer);
               }
+              flushStreamReply();
 
               if (streamErr) {
                 cancelTurnSpeaker();

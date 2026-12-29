@@ -1,12 +1,18 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  Activity,
   Check,
   Copy,
+  Database,
   Download,
   ExternalLink,
   Monitor,
+  RefreshCw,
+  ShieldCheck,
   Sparkles,
+  Trash2,
   Volume2,
+  X,
 } from "lucide-react";
 import { downloadTextFile } from "../lib/storage";
 import type { WindowsActionPlan } from "../types/jarvis";
@@ -41,6 +47,140 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
   const [copied, setCopied] = useState(false);
   const [confirmPlanDownload, setConfirmPlanDownload] = useState(false);
   const [confirmBridgeDownload, setConfirmBridgeDownload] = useState(false);
+
+  // Live Python FastAPI Desktop Agent state
+  const [agentOnline, setAgentOnline] = useState<boolean | null>(null);
+  const [agentSys, setAgentSys] = useState<{
+    cpu_percent?: number | null;
+    ram_percent?: number | null;
+    disk_percent?: number | null;
+    gpu?: string | null;
+  } | null>(null);
+  const [allowedApps, setAllowedApps] = useState<Array<{ id: string; label: string }>>([]);
+  const [approvals, setApprovals] = useState<
+    Array<{ id: string; tool_name: string; description: string; arguments: Record<string, unknown>; status: string }>
+  >([]);
+  const [execLogs, setExecLogs] = useState<
+    Array<{ id: number; tool_name: string; risk_level: string; status: string; result_summary: string; duration_ms: number; error?: string | null }>
+  >([]);
+  const [memoryStats, setMemoryStats] = useState<{
+    messages: number;
+    conversations: number;
+    pending_approvals: number;
+    fts_enabled: boolean;
+  } | null>(null);
+  const [memoryQuery, setMemoryQuery] = useState("");
+  const [memoryItems, setMemoryItems] = useState<Array<{ id: number; role: string; content: string }>>([]);
+  const [agentNote, setAgentNote] = useState<string | null>(null);
+
+  const refreshAgent = useCallback(async () => {
+    try {
+      const hRes = await fetch("/api/jarvis/agent/health");
+      if (!hRes.ok) {
+        setAgentOnline(false);
+        return;
+      }
+      const hData = (await hRes.json()) as {
+        ok?: boolean;
+        memory?: { messages: number; conversations: number; pending_approvals: number; fts_enabled: boolean };
+      };
+      if (!hData.ok) {
+        setAgentOnline(false);
+        return;
+      }
+      setAgentOnline(true);
+      if (hData.memory) setMemoryStats(hData.memory);
+
+      const [sysRes, appsRes, aprRes, logRes] = await Promise.all([
+        fetch("/api/jarvis/agent/windows/status"),
+        fetch("/api/jarvis/agent/windows/apps"),
+        fetch("/api/jarvis/agent/approvals?status=pending"),
+        fetch("/api/jarvis/agent/logs?limit=10"),
+      ]);
+      if (sysRes.ok) setAgentSys(await sysRes.json());
+      if (appsRes.ok) {
+        const aData = (await appsRes.json()) as { allowed?: Array<{ id: string; label: string }> };
+        setAllowedApps(Array.isArray(aData.allowed) ? aData.allowed : []);
+      }
+      if (aprRes.ok) {
+        const pData = (await aprRes.json()) as {
+          approvals?: Array<{ id: string; tool_name: string; description: string; arguments: Record<string, unknown>; status: string }>;
+        };
+        setApprovals(Array.isArray(pData.approvals) ? pData.approvals : []);
+      }
+      if (logRes.ok) {
+        const lData = (await logRes.json()) as {
+          logs?: Array<{ id: number; tool_name: string; risk_level: string; status: string; result_summary: string; duration_ms: number; error?: string | null }>;
+        };
+        setExecLogs(Array.isArray(lData.logs) ? lData.logs : []);
+      }
+    } catch {
+      setAgentOnline(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshAgent();
+  }, [refreshAgent]);
+
+  const runAgentTool = async (tool: string, args: Record<string, unknown> = {}) => {
+    setAgentNote(null);
+    try {
+      const res = await fetch("/api/jarvis/agent/tools/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tool, arguments: args }),
+      });
+      const data = (await res.json()) as { status?: string; message?: string; error?: string };
+      if (data.status === "approval_required") {
+        setAgentNote(data.message || `Approval queued for ${tool}.`);
+      } else if (data.status === "ok") {
+        setAgentNote(`Executed ${tool} successfully.`);
+      } else {
+        setAgentNote(data.error || `Tool ${tool} returned ${data.status || res.status}.`);
+      }
+      void refreshAgent();
+    } catch {
+      setAgentNote("Could not reach Python Desktop Agent.");
+    }
+  };
+
+  const decideApproval = async (id: string, decision: "approve" | "reject") => {
+    try {
+      const res = await fetch(`/api/jarvis/agent/approvals/${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = (await res.json()) as { status?: string };
+      setAgentNote(`Approval ${decision === "approve" ? "executed" : "rejected"} (${data.status || res.status}).`);
+      void refreshAgent();
+    } catch {
+      setAgentNote("Approval request failed.");
+    }
+  };
+
+  const searchMemory = async () => {
+    try {
+      const res = await fetch(`/api/jarvis/agent/memory/context?q=${encodeURIComponent(memoryQuery)}&limit=8`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { items?: Array<{ id: number; role: string; content: string }> };
+      setMemoryItems(Array.isArray(data.items) ? data.items : []);
+    } catch {
+      setAgentNote("Memory search failed.");
+    }
+  };
+
+  const clearMemory = async () => {
+    try {
+      await fetch("/api/jarvis/agent/memory/conversations/default", { method: "DELETE" });
+      setMemoryItems([]);
+      setAgentNote("Cleared default SQLite conversation memory.");
+      void refreshAgent();
+    } catch {
+      setAgentNote("Could not clear SQLite memory.");
+    }
+  };
 
   const generatePlan = async (text: string) => {
     const cleaned = text.trim();
@@ -278,6 +418,208 @@ export function WindowsAppsView({ onSpeakSummary }: WindowsAppsViewProps) {
               </a>
             ))}
           </div>
+        </section>
+
+        {/* Live Python FastAPI Desktop Agent Panel */}
+        <section className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 backdrop-blur-md p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Activity className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400" />
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Live Desktop Agent (FastAPI + SQLite)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {agentOnline
+                    ? `Connected · ${memoryStats?.messages ?? 0} saved memory messages · ${approvals.length} pending approvals`
+                    : agentOnline === false
+                    ? "Offline — run .venv\\Scripts\\python -m python_agent.main"
+                    : "Checking local agent..."}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void refreshAgent()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/85 dark:border-sky-400/22 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {agentNote && (
+            <div className="rounded-lg border border-blue-400/35 bg-blue-50/70 dark:bg-blue-950/30 px-3 py-2 text-xs text-blue-800 dark:text-blue-200">
+              {agentNote}
+            </div>
+          )}
+
+          {agentOnline && (
+            <div className="space-y-4">
+              {agentSys && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/75 border border-sky-200/70 dark:border-sky-400/15 px-3 py-2">
+                    <div className="text-slate-500 dark:text-slate-400">CPU</div>
+                    <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
+                      {agentSys.cpu_percent ?? "—"}%
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/75 border border-sky-200/70 dark:border-sky-400/15 px-3 py-2">
+                    <div className="text-slate-500 dark:text-slate-400">RAM</div>
+                    <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
+                      {agentSys.ram_percent ?? "—"}%
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/75 border border-sky-200/70 dark:border-sky-400/15 px-3 py-2">
+                    <div className="text-slate-500 dark:text-slate-400">Disk</div>
+                    <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
+                      {agentSys.disk_percent ?? "—"}%
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#F0F7FF]/80 dark:bg-[#041026]/75 border border-sky-200/70 dark:border-sky-400/15 px-3 py-2">
+                    <div className="text-slate-500 dark:text-slate-400">SQLite FTS5</div>
+                    <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
+                      {memoryStats?.fts_enabled ? "Active" : "LIKE fallback"}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {allowedApps.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Direct Windows App Launch (allowlisted)
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {allowedApps.map((app) => (
+                      <button
+                        key={app.id}
+                        type="button"
+                        onClick={() => void runAgentTool("open_app", { app_id: app.id })}
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#041026]/70 text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-sky-400/15"
+                      >
+                        Open {app.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => void runAgentTool("take_screenshot", {})}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium border border-amber-300/80 dark:border-amber-400/30 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200"
+                    >
+                      Take Screenshot (Confirm)
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {approvals.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Pending Confirmation Approvals</span>
+                  </div>
+                  <div className="space-y-2">
+                    {approvals.map((apr) => (
+                      <div
+                        key={apr.id}
+                        className="rounded-lg border border-amber-300/70 dark:border-amber-400/25 bg-amber-50/50 dark:bg-amber-950/20 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                            {apr.tool_name}
+                          </div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-md">
+                            {apr.description} · {JSON.stringify(apr.arguments)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void decideApproval(apr.id, "approve")}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-emerald-600 text-white hover:bg-emerald-700"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Approve</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void decideApproval(apr.id, "reject")}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-red-600 text-white hover:bg-red-700"
+                          >
+                            <X className="w-3 h-3" />
+                            <span>Reject</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <Database className="w-3.5 h-3.5" />
+                  <span>Persistent SQLite Memory</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={memoryQuery}
+                    onChange={(e) => setMemoryQuery(e.target.value)}
+                    placeholder="Search past memory..."
+                    className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-[#F0F7FF]/80 dark:bg-[#041026]/80 text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void searchMemory()}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 dark:bg-blue-600 text-white"
+                  >
+                    Search
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void clearMemory()}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 border border-red-300/60 dark:border-red-500/30"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Clear</span>
+                  </button>
+                </div>
+                {memoryItems.length > 0 && (
+                  <div className="rounded-lg border border-sky-200/70 dark:border-sky-400/15 divide-y divide-sky-200/50 dark:divide-white/[0.06] text-xs">
+                    {memoryItems.map((m) => (
+                      <div key={m.id} className="px-3 py-2 text-slate-700 dark:text-slate-200">
+                        <span className="font-mono text-[10px] uppercase text-sky-600 dark:text-sky-400 mr-2">
+                          {m.role}
+                        </span>
+                        {m.content}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {execLogs.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Recent Execution Audit Log
+                  </div>
+                  <div className="rounded-lg border border-sky-200/70 dark:border-sky-400/15 divide-y divide-sky-200/50 dark:divide-white/[0.06] text-[11px] max-h-40 overflow-y-auto">
+                    {execLogs.map((log) => (
+                      <div key={log.id} className="px-3 py-1.5 flex items-center justify-between gap-2">
+                        <span className="font-mono text-slate-800 dark:text-slate-100 truncate">
+                          {log.tool_name} · {log.status}
+                        </span>
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+                          {log.duration_ms} ms
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Local Python Companion (from Ollama_Friday_ai) */}

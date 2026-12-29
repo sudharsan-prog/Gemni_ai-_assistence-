@@ -68,7 +68,36 @@ const LANG_BCP47: Record<string, string> = {
 };
 
 const ttsCache = new Map<string, string>();
-const TTS_CACHE_MAX = 40;
+const ttsInFlight = new Map<string, Promise<string>>();
+const TTS_CACHE_MAX = 80;
+let cachedPackagesPayload: ReturnType<typeof buildInstalledPackagesPayload> | null = null;
+let pythonAgentOfflineUntil = 0;
+
+function makeReqId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function logPerf(entry: Record<string, unknown>): void {
+  console.log(JSON.stringify({ perf: true, ts: new Date().toISOString(), ...entry }));
+}
+
+function buildInstalledPackagesPayload() {
+  let dependencies: Record<string, string> = {};
+  let devDependencies: Record<string, string> = {};
+  try {
+    const pkgPath = path.resolve(__dirname, "package.json");
+    const raw = fs.readFileSync(pkgPath, "utf8");
+    const parsed = JSON.parse(raw) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    dependencies = parsed.dependencies || {};
+    devDependencies = parsed.devDependencies || {};
+  } catch {
+    // Ignore read errors
+  }
+  return { dependencies, devDependencies };
+}
 
 function extractSources(steps: unknown[]): Array<{ url: string; title?: string }> {
   const map = new Map<string, { url: string; title?: string }>();
@@ -947,7 +976,15 @@ async function warmDefaultOllamaAtStartup(): Promise<void> {
       : [];
     if (installed.length === 0) return;
     const preferredEnv = (process.env.OLLAMA_MODEL || "").trim();
-    const targetModel = preferredEnv && installed.includes(preferredEnv) ? preferredEnv : installed[0];
+    const isChatModel = (name: string) =>
+      !/embed|rerank|bge|nomic|mxbai|moondream|whisper|tts/i.test(name);
+    const chatModels = installed.filter(isChatModel);
+    const targetModel =
+      (preferredEnv && installed.includes(preferredEnv) ? preferredEnv : "") ||
+      chatModels.find((m) => /qwen3|llama3|gemma|mistral|phi/i.test(m)) ||
+      chatModels[0] ||
+      "";
+    if (!targetModel) return;
     await warmOllamaModel(defaultUrl, targetModel);
     console.log(`Warmed Ollama model: ${targetModel}`);
   } catch {
@@ -977,20 +1014,10 @@ async function createServer() {
   });
 
   function getInstalledPackagesPayload() {
-    let dependencies: Record<string, string> = {};
-    let devDependencies: Record<string, string> = {};
-    try {
-      const pkgPath = path.resolve(__dirname, "package.json");
-      const raw = fs.readFileSync(pkgPath, "utf8");
-      const parsed = JSON.parse(raw) as {
-        dependencies?: Record<string, string>;
-        devDependencies?: Record<string, string>;
-      };
-      dependencies = parsed.dependencies || {};
-      devDependencies = parsed.devDependencies || {};
-    } catch {
-      // Ignore read errors
+    if (!cachedPackagesPayload) {
+      cachedPackagesPayload = buildInstalledPackagesPayload();
     }
+    const { dependencies, devDependencies } = cachedPackagesPayload;
 
     const recentUpdates = [
       {
@@ -1044,13 +1071,20 @@ async function createServer() {
       return [];
     }
     const lower = inputText.toLowerCase();
-    const pickedNames = new Set<string>(["open_view", "show_info_card"]);
+    const pickedNames = new Set<string>();
 
     const addIf = (pattern: RegExp, names: string[]) => {
       if (pattern.test(lower)) {
         for (const n of names) pickedNames.add(n);
       }
     };
+
+    addIf(/\b(open|go to|navigate|switch to|show me|launch|view|tab|screen|panel|settings)\b/i, [
+      "open_view",
+    ]);
+    addIf(/\b(card|compare|comparison|summary|list|details|info|guide|chart|plan)\b/i, [
+      "show_info_card",
+    ]);
 
     addIf(/\b(task|tasks|todo|remind|pending|complete|finish|delete|remove)\b/i, [
       "add_task",
@@ -1107,6 +1141,152 @@ async function createServer() {
 
   app.get("/api/jarvis/packages", (_req: Request, res: Response) => {
     res.json(getInstalledPackagesPayload());
+  });
+
+  // --- Python FastAPI Desktop Agent bridge (http://127.0.0.1:8765 by default) ---
+  const PYTHON_AGENT_URL = (process.env.PYTHON_AGENT_URL || "http://127.0.0.1:8765")
+    .trim()
+    .replace(/\/+$/, "");
+
+  async function fetchRelevantSqliteMemory(query: string): Promise<{ snippet: string; memoryMs: number; skipped: boolean }> {
+    const trimmed = (query || "").trim();
+    const isTrivial =
+      trimmed.length < 12 ||
+      /^(hi|hey|hello|heyy|hai|thanks|thank you|ok|okay|bye|vanakkam|namaste)\b[.!?]*$/i.test(trimmed);
+    if (isTrivial || Date.now() < pythonAgentOfflineUntil) {
+      return { snippet: "", memoryMs: 0, skipped: true };
+    }
+    const t0 = Date.now();
+    try {
+      const url = `${PYTHON_AGENT_URL}/memory/context?q=${encodeURIComponent(trimmed.slice(0, 240))}&limit=4`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(400) });
+      if (!resp.ok) return { snippet: "", memoryMs: Date.now() - t0, skipped: false };
+      const data = (await resp.json()) as {
+        items?: Array<{ role?: string; content?: string }>;
+      };
+      if (!Array.isArray(data.items) || data.items.length === 0) {
+        return { snippet: "", memoryMs: Date.now() - t0, skipped: false };
+      }
+      const lines = data.items
+        .filter((it) => it && typeof it.content === "string" && it.content.trim())
+        .slice(0, 4)
+        .map((it) => `- [${it.role || "memory"}] ${it.content!.trim().slice(0, 160)}`);
+      return {
+        snippet: lines.length > 0 ? `Relevant persistent memory:\n${lines.join("\n")}` : "",
+        memoryMs: Date.now() - t0,
+        skipped: false,
+      };
+    } catch {
+      // Back off for 15s when Python agent is offline so turns pay 0ms overhead
+      pythonAgentOfflineUntil = Date.now() + 15_000;
+      return { snippet: "", memoryMs: Date.now() - t0, skipped: false };
+    }
+  }
+
+  function saveTurnToSqliteAsync(
+    role: "user" | "assistant",
+    content: string,
+    provider: string,
+    latencyMs?: number
+  ): void {
+    if (Date.now() < pythonAgentOfflineUntil) return;
+    const clean = (content || "").trim();
+    if (!clean) return;
+    void fetch(`${PYTHON_AGENT_URL}/memory/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        conversation_id: "default",
+        role,
+        content: clean.slice(0, 2000),
+        provider,
+        latency_ms: latencyMs ?? null,
+      }),
+      signal: AbortSignal.timeout(1200),
+    }).catch(() => {
+      pythonAgentOfflineUntil = Date.now() + 15_000;
+    });
+  }
+
+  async function proxyToPythonAgent(
+    res: Response,
+    agentPath: string,
+    init?: RequestInit
+  ): Promise<void> {
+    try {
+      const resp = await fetch(`${PYTHON_AGENT_URL}${agentPath}`, {
+        ...init,
+        signal: AbortSignal.timeout(12_000),
+      });
+      const text = await resp.text();
+      res.status(resp.status);
+      res.setHeader("Content-Type", resp.headers.get("content-type") || "application/json");
+      res.send(text);
+    } catch {
+      res.status(503).json({
+        online: false,
+        error: "Python Desktop Agent is offline. Start it with: .venv\\Scripts\\python -m python_agent.main",
+        agentUrl: PYTHON_AGENT_URL,
+      });
+    }
+  }
+
+  app.get("/api/jarvis/agent/health", (_req: Request, res: Response) => {
+    void proxyToPythonAgent(res, "/health");
+  });
+  app.get("/api/jarvis/agent/windows/status", (_req: Request, res: Response) => {
+    void proxyToPythonAgent(res, "/windows/status");
+  });
+  app.get("/api/jarvis/agent/windows/apps", (_req: Request, res: Response) => {
+    void proxyToPythonAgent(res, "/windows/apps");
+  });
+  app.get("/api/jarvis/agent/tools", (_req: Request, res: Response) => {
+    void proxyToPythonAgent(res, "/tools");
+  });
+  app.post("/api/jarvis/agent/tools/execute", (req: Request, res: Response) => {
+    void proxyToPythonAgent(res, "/tools/execute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req.body || {}),
+    });
+  });
+  app.post("/api/jarvis/agent/tools/plan", (req: Request, res: Response) => {
+    void proxyToPythonAgent(res, "/tools/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req.body || {}),
+    });
+  });
+  app.get("/api/jarvis/agent/approvals", (req: Request, res: Response) => {
+    const qs = typeof req.query.status === "string" ? `?status=${encodeURIComponent(req.query.status)}` : "";
+    void proxyToPythonAgent(res, `/approvals${qs}`);
+  });
+  app.post("/api/jarvis/agent/approvals/:id", (req: Request, res: Response) => {
+    void proxyToPythonAgent(res, `/approvals/${encodeURIComponent(String(req.params.id || ""))}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req.body || {}),
+    });
+  });
+  app.get("/api/jarvis/agent/logs", (req: Request, res: Response) => {
+    const limit = typeof req.query.limit === "string" ? req.query.limit : "40";
+    void proxyToPythonAgent(res, `/logs?limit=${encodeURIComponent(limit)}`);
+  });
+  app.get("/api/jarvis/agent/integrations/status", (_req: Request, res: Response) => {
+    void proxyToPythonAgent(res, "/integrations/status");
+  });
+  app.get("/api/jarvis/agent/memory/stats", (_req: Request, res: Response) => {
+    void proxyToPythonAgent(res, "/memory/stats");
+  });
+  app.get("/api/jarvis/agent/memory/context", (req: Request, res: Response) => {
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    const limit = typeof req.query.limit === "string" ? req.query.limit : "10";
+    void proxyToPythonAgent(res, `/memory/context?q=${encodeURIComponent(q)}&limit=${encodeURIComponent(limit)}`);
+  });
+  app.delete("/api/jarvis/agent/memory/conversations/:id", (req: Request, res: Response) => {
+    void proxyToPythonAgent(res, `/memory/conversations/${encodeURIComponent(String(req.params.id || "default"))}`, {
+      method: "DELETE",
+    });
   });
 
   // 1. Live camera object recognition
@@ -3399,83 +3579,106 @@ if __name__ == "__main__":
         return;
       }
 
-      // Limit single synthesis chunk size for crisp latency
-      const text = rawText.slice(0, 750);
+      const reqId = makeReqId("tts");
+      const ttsStart = Date.now();
+      res.setHeader("X-Jarvis-Request-Id", reqId);
+
+      // Limit single synthesis chunk size & normalize whitespace for better cache hits
+      const text = rawText.replace(/\s+/g, " ").trim().slice(0, 750);
       const cacheKey = `${langKey}:${text}`;
       const cached = ttsCache.get(cacheKey);
       if (cached) {
+        logPerf({ reqId, route: "/api/jarvis/tts", lang: langKey, cacheHit: true, coalesced: false, totalMs: Date.now() - ttsStart, status: 200 });
         res.json({ audioBase64: cached, mimeType: "audio/wav", lang: bcp47, cached: true });
+        return;
+      }
+
+      // Coalesce simultaneous identical TTS requests so Gemini TTS is only called once
+      const existingFlight = ttsInFlight.get(cacheKey);
+      if (existingFlight) {
+        const audioData = await existingFlight;
+        logPerf({ reqId, route: "/api/jarvis/tts", lang: langKey, cacheHit: false, coalesced: true, totalMs: Date.now() - ttsStart, status: 200 });
+        res.json({ audioBase64: audioData, mimeType: "audio/wav", lang: bcp47, cached: true, coalesced: true });
         return;
       }
 
       const audioAi = getAudioGeminiClient();
       const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"] as const;
-      let interaction: Awaited<ReturnType<typeof audioAi.interactions.create>> | null = null;
-      let lastTtsErr: unknown = null;
-
       const speechStyle =
         langKey === "ta"
           ? "Warm, articulate Tamil young woman speaking natural, sweet, conversational Chennai/Tamil Nadu Tamil (ta-IN) with clear Tamil vowel/consonant pronunciation and gentle pauses"
           : "Warm, youthful Indian girl in her twenties speaking with a gentle, natural Indian cadence, sweet, expressive, feminine, and crystal-clear";
 
-      for (let i = 0; i < ttsModels.length; i++) {
-        try {
-          interaction = await withTimeout(
-            audioAi.interactions.create({
-              model: ttsModels[i],
-              input: [
-                {
-                  type: "text",
-                  text,
-                  annotations: [
+      const synthPromise = (async (): Promise<string> => {
+        let interaction: Awaited<ReturnType<typeof audioAi.interactions.create>> | null = null;
+        let lastTtsErr: unknown = null;
+
+        for (let i = 0; i < ttsModels.length; i++) {
+          try {
+            interaction = await withTimeout(
+              audioAi.interactions.create({
+                model: ttsModels[i],
+                input: [
+                  {
+                    type: "text",
+                    text,
+                    annotations: [
+                      {
+                        type: "speech_metadata",
+                        style: speechStyle,
+                      },
+                    ],
+                  },
+                ],
+                response_format: { type: "audio" },
+                generation_config: {
+                  speech_config: [
                     {
-                      type: "speech_metadata",
-                      style: speechStyle,
+                      language: bcp47,
+                      voice: "Kore",
                     },
                   ],
                 },
-              ],
-              response_format: { type: "audio" },
-              generation_config: {
-                speech_config: [
-                  {
-                    language: bcp47,
-                    voice: "Kore",
-                  },
-                ],
-              },
-              store: false,
-            }),
-            16000,
-            "Upstream model timed out."
-          );
-          lastTtsErr = null;
-          break;
-        } catch (ttsErr) {
-          lastTtsErr = ttsErr;
-          if (!isRetryableUpstreamError(ttsErr) || i === ttsModels.length - 1) {
+                store: false,
+              }),
+              i === 0 ? 8500 : 6500,
+              "Upstream model timed out."
+            );
+            lastTtsErr = null;
             break;
+          } catch (ttsErr) {
+            lastTtsErr = ttsErr;
+            if (!isRetryableUpstreamError(ttsErr) || i === ttsModels.length - 1) {
+              break;
+            }
+            await sleepMs(300);
           }
-          await sleepMs(350);
         }
+
+        if (!interaction) {
+          throw lastTtsErr || new Error("Speech synthesis failed.");
+        }
+        const audioData = interaction.output_audio?.data;
+        if (!audioData) {
+          throw Object.assign(new Error("No audio returned by speech engine."), { status: 502 });
+        }
+        if (ttsCache.size >= TTS_CACHE_MAX) {
+          const oldestKey = ttsCache.keys().next().value;
+          if (oldestKey) ttsCache.delete(oldestKey);
+        }
+        ttsCache.set(cacheKey, audioData);
+        return audioData;
+      })();
+
+      ttsInFlight.set(cacheKey, synthPromise);
+      let audioData: string;
+      try {
+        audioData = await synthPromise;
+      } finally {
+        ttsInFlight.delete(cacheKey);
       }
 
-      if (!interaction) {
-        throw lastTtsErr || new Error("Speech synthesis failed.");
-      }
-
-      const audioData = interaction.output_audio?.data;
-      if (!audioData) {
-        res.status(502).json({ error: "No audio returned by speech engine." });
-        return;
-      }
-
-      if (ttsCache.size >= TTS_CACHE_MAX) {
-        const oldestKey = ttsCache.keys().next().value;
-        if (oldestKey) ttsCache.delete(oldestKey);
-      }
-      ttsCache.set(cacheKey, audioData);
-
+      logPerf({ reqId, route: "/api/jarvis/tts", lang: langKey, cacheHit: false, coalesced: false, totalMs: Date.now() - ttsStart, bytes: audioData.length, status: 200 });
       res.json({
         audioBase64: audioData,
         mimeType: "audio/wav",
@@ -3631,9 +3834,24 @@ if __name__ == "__main__":
         typeof systemInstruction === "string" && systemInstruction.trim()
           ? systemInstruction.trim()
           : "You are Jarvis, Sudharsan's warm, loyal, articulate female personal voice AI buddy.";
-      const fullSysText = mentionsPackages
-        ? `${baseSysText}\n\n${getInstalledPackagesPayload().summaryText}`
-        : baseSysText;
+      const reqId = makeReqId("turn");
+      res.setHeader("X-Jarvis-Request-Id", reqId);
+      const isToolResultTurn =
+        Array.isArray(input) &&
+        input.some((item) => (item as { type?: string })?.type === "function_result");
+      const memResult = !isToolResultTurn
+        ? await fetchRelevantSqliteMemory(rawInputText)
+        : { snippet: "", memoryMs: 0, skipped: true };
+      const fullSysText = [
+        baseSysText,
+        mentionsPackages ? getInstalledPackagesPayload().summaryText : "",
+        memResult.snippet,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      const turnWallStart = Date.now();
+      let turnFirstTokenMs: number | null = null;
+      let turnChunks = 0;
 
       // Local Ollama path (streams NDJSON, keep_alive "30m", optional think:false in Quick mode, last 8 messages)
       if (aiProvider === "ollama") {
@@ -3668,7 +3886,7 @@ if __name__ == "__main__":
               )
               .map((m) => ({
                 role: m.role as "user" | "assistant",
-                content: redactServerSecrets(m.content!.trim()),
+                content: redactServerSecrets(m.content!.trim()).slice(0, 600),
               }))
           : [];
 
@@ -3676,8 +3894,8 @@ if __name__ == "__main__":
         const lastMsg = sanitizedHistory[sanitizedHistory.length - 1];
         const convoTail =
           lastMsg && lastMsg.role === "user" && lastMsg.content === cleanUserText
-            ? sanitizedHistory.slice(-8)
-            : [...sanitizedHistory.slice(-7), { role: "user" as const, content: cleanUserText }];
+            ? sanitizedHistory.slice(-6)
+            : [...sanitizedHistory.slice(-5), { role: "user" as const, content: cleanUserText }];
 
         const ollamaAbort = new AbortController();
         activeAttemptAbort = ollamaAbort;
@@ -3689,7 +3907,7 @@ if __name__ == "__main__":
 
         try {
           const supportsThinking =
-            resolvedThinking === "low"
+            resolvedThinking !== "high"
               ? await checkOllamaSupportsThinking(cleanUrl, model)
               : false;
 
@@ -3697,12 +3915,18 @@ if __name__ == "__main__":
             model,
             stream: true,
             keep_alive: "30m",
+            options: {
+              temperature: resolvedThinking === "low" ? 0.25 : 0.35,
+              top_p: 0.9,
+              repeat_penalty: 1.08,
+              num_predict: resolvedThinking === "low" ? 220 : resolvedThinking === "medium" ? 380 : 640,
+            },
             messages: [
               { role: "system", content: fullSysText },
               ...convoTail,
             ],
           };
-          if (resolvedThinking === "low" && supportsThinking) {
+          if (resolvedThinking !== "high" && supportsThinking) {
             ollamaBody.think = false;
           }
 
@@ -3789,10 +4013,25 @@ if __name__ == "__main__":
           }
 
           if (!clientDisconnected) {
+            const finalOllamaText = accumulated.trim() || "Done.";
+            saveTurnToSqliteAsync("user", cleanUserText, "ollama");
+            saveTurnToSqliteAsync("assistant", finalOllamaText, "ollama", Date.now() - turnWallStart);
+            logPerf({
+              reqId,
+              route: "/api/jarvis/turn",
+              provider: "ollama",
+              model,
+              thinking: resolvedThinking,
+              memoryMs: memResult.memoryMs,
+              memorySkipped: memResult.skipped,
+              totalMs: Date.now() - turnWallStart,
+              chars: finalOllamaText.length,
+              status: 200,
+            });
             writeStreamEvent({
               type: "done",
               id: `ollama-${Date.now()}`,
-              outputText: accumulated.trim() || "Done.",
+              outputText: finalOllamaText,
               steps: [],
               functionCalls: [],
               sources: [],
@@ -3885,10 +4124,10 @@ if __name__ == "__main__":
         const attemptAbort = new AbortController();
         activeAttemptAbort = attemptAbort;
         let attemptTimedOut = false;
-        // Split budget so primary model doesn't consume all 20s alone if fallbacks remain
+        // Split budget so primary model doesn't stall the whole turn if fallbacks remain
         const attemptBudgetMs =
           i === 0 && candidateModels.length > 1
-            ? Math.min(remainingMs, 11_000)
+            ? Math.min(remainingMs, needsWebSearch ? 10_000 : 7_500)
             : remainingMs;
         const attemptTimer = setTimeout(() => {
           attemptTimedOut = true;
@@ -3980,6 +4219,8 @@ if __name__ == "__main__":
               if (delta.type === "text" && typeof delta.text === "string" && delta.text.length > 0) {
                 accumulatedText += delta.text;
                 streamedTextForAttempt = true;
+                if (turnFirstTokenMs === null) turnFirstTokenMs = Date.now() - turnWallStart;
+                turnChunks++;
                 writeStreamEvent({ type: "delta", text: delta.text });
 
                 if (!Array.isArray(step.content)) step.content = [];
@@ -4125,6 +4366,30 @@ if __name__ == "__main__":
       if (!completedTurn) {
         throw lastErr || new Error("Unable to contact Gemini API within 20 seconds.");
       }
+
+      if (!hasToolResultStep && typeof optimizedInput === "string") {
+        saveTurnToSqliteAsync("user", optimizedInput, "gemini");
+      }
+      if (completedTurn.outputText && completedTurn.functionCalls.length === 0) {
+        saveTurnToSqliteAsync("assistant", completedTurn.outputText, "gemini", Date.now() - turnWallStart);
+      }
+      logPerf({
+        reqId,
+        route: "/api/jarvis/turn",
+        provider: "gemini",
+        model: candidateModels[0],
+        thinking: resolvedThinking,
+        tools: activeTools.length,
+        webSearch: needsWebSearch,
+        memoryMs: memResult.memoryMs,
+        memorySkipped: memResult.skipped,
+        ttftMs: turnFirstTokenMs,
+        totalMs: Date.now() - turnWallStart,
+        chunks: turnChunks,
+        toolCalls: completedTurn.functionCalls.length,
+        chars: completedTurn.outputText.length,
+        status: 200,
+      });
 
       writeStreamEvent({
         type: "done",

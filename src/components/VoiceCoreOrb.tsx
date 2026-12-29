@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { VoicePhase } from "../types/jarvis";
 
 interface VoiceCoreOrbProps {
@@ -6,7 +7,7 @@ interface VoiceCoreOrbProps {
   audioLevel?: number;
 }
 
-export function VoiceCoreOrb({ phase, size = "xl", audioLevel = 0 }: VoiceCoreOrbProps) {
+export const VoiceCoreOrb = memo(function VoiceCoreOrb({ phase, size = "xl", audioLevel = 0 }: VoiceCoreOrbProps) {
   const isXl = size === "xl";
   const isLg = size === "lg";
   const box = isXl ? "w-44 h-44 sm:w-48 sm:h-48" : isLg ? "w-20 h-20" : "w-8 h-8";

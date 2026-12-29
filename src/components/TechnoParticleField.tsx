@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import type { ThemeMode } from "../types/jarvis";
 
 interface TechnoParticleFieldProps {
@@ -17,7 +17,7 @@ interface Particle {
   hue: "cyan" | "blue" | "ice";
 }
 
-export function TechnoParticleField({ theme }: TechnoParticleFieldProps) {
+export const TechnoParticleField = memo(function TechnoParticleField({ theme }: TechnoParticleFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {

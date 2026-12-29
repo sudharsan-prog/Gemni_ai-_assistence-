@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   BookOpen,
   Briefcase,
@@ -55,7 +55,7 @@ interface NavGroup {
   }>;
 }
 
-export function Sidebar({
+export const Sidebar = memo(function Sidebar({
   assistantName,
   userName,
   activeView,

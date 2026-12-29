@@ -1306,6 +1306,18 @@ export function extractCompletedSentencesFromStream(
 
   let remainder = rawBuffer.slice(searchFrom);
 
+  // Early first-clause flush during streaming so voice starts quicker on long opening sentences
+  if (!isFinal && sentences.length === 0 && remainder.length >= 48 && remainder.length <= 175) {
+    const clauseMatch = remainder.match(/^(.{45,140}?[,;:\u2014])\s+/);
+    if (clauseMatch) {
+      const clause = clauseMatch[1].trim();
+      if (clause) {
+        sentences.push(clause);
+        remainder = remainder.slice(clauseMatch[0].length);
+      }
+    }
+  }
+
   // If streaming a very long run-on clause (> 175 chars) without punctuation, split cleanly on space/comma
   if (!isFinal && remainder.length > 175) {
     const windowSlice = remainder.slice(0, 175);
@@ -1377,6 +1389,7 @@ let browserTtsStalled = false;
 let neuralQuotaCooldownUntil = 0;
 let activeObjectUrl: string | null = null;
 export const INDIAN_NEURAL_VOICE_URI = "__indian_girl_neural__";
+const activeAbortControllers = new Set<AbortController>();
 let activeAbort: AbortController | null = null;
 let keepAliveInterval: ReturnType<typeof setInterval> | null = null;
 let startDelayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1476,6 +1489,16 @@ function clearActiveAudio() {
     activeAbort.abort();
     activeAbort = null;
   }
+  if (activeAbortControllers.size > 0) {
+    for (const ctrl of activeAbortControllers) {
+      try {
+        ctrl.abort();
+      } catch {
+        // Ignore
+      }
+    }
+    activeAbortControllers.clear();
+  }
   if (sharedAudioEl) {
     try {
       sharedAudioEl.onplay = null;
@@ -1503,8 +1526,14 @@ async function fetchNeuralAudioBlobUrl(
 ): Promise<string | null> {
   if (Date.now() < neuralQuotaCooldownUntil || sessionId !== activeSessionId) return null;
   const controller = new AbortController();
-  const prevAbort = activeAbort;
-  if (!prevAbort) activeAbort = controller;
+  activeAbortControllers.add(controller);
+  const timeoutId = setTimeout(() => {
+    try {
+      controller.abort();
+    } catch {
+      // Ignore
+    }
+  }, 8500);
 
   try {
     const res = await fetch("/api/jarvis/tts", {
@@ -1533,7 +1562,8 @@ async function fetchNeuralAudioBlobUrl(
   } catch {
     return null;
   } finally {
-    if (activeAbort === controller) activeAbort = null;
+    clearTimeout(timeoutId);
+    activeAbortControllers.delete(controller);
   }
 }
 
@@ -1763,7 +1793,7 @@ export function createStreamingSpeaker(options: {
   let useNeural = false;
 
   const initPromise = (async () => {
-    const voices = canUseBrowser ? await waitForVoices(450) : [];
+    const voices = canUseBrowser ? await waitForVoices(200) : [];
     if (sessionId !== activeSessionId || cancelled) {
       resolvedReady = true;
       return;
@@ -1873,12 +1903,12 @@ export function createStreamingSpeaker(options: {
             );
             if (ok) continue;
           }
-          // Fall back to browser voice if neural unavailable
-          if (!canUseBrowser || !selectedVoice) continue;
+          // Fall back to browser voice if neural unavailable (even without a pinned voice object)
+          if (!canUseBrowser) continue;
           useNeural = false;
         }
 
-        if (canUseBrowser && selectedVoice) {
+        if (canUseBrowser) {
           const subChunks = chunkTextForSpeech(item.text, 175);
           for (let j = 0; j < subChunks.length; j++) {
             if (cancelled || sessionId !== activeSessionId) break;
@@ -2004,7 +2034,7 @@ export function speakText(
 
   const run = async () => {
     const canUseBrowser = isSpeechSynthesisSupported();
-    const voices = canUseBrowser ? await waitForVoices(650) : [];
+    const voices = canUseBrowser ? await waitForVoices(300) : [];
     if (sessionId !== activeSessionId) return;
 
     const wantsExplicitNeural =
@@ -2031,7 +2061,6 @@ export function speakText(
     const hasIndianGirlBrowserVoice = Boolean(
       selectedVoice && isIndianFemaleVoice(selectedVoice)
     );
-    const canUseNonMaleBrowserFallback = Boolean(selectedVoice);
 
     const shouldTryNeuralFirst =
       !strictlyLocal &&
@@ -2054,13 +2083,13 @@ export function speakText(
         options.onAutoplayBlocked
       );
       if (ok || sessionId !== activeSessionId) return;
-      if (!canUseBrowser || !canUseNonMaleBrowserFallback) {
+      if (!canUseBrowser) {
         options.onEnd?.();
         return;
       }
     }
 
-    if (!canUseBrowser || !selectedVoice) {
+    if (!canUseBrowser) {
       options.onEnd?.();
       return;
     }

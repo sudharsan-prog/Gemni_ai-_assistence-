@@ -38,6 +38,32 @@ export function SettingsView({
   onResetAllData,
 }: SettingsViewProps) {
   const [allBrowserVoices, setAllBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [agentHealth, setAgentHealth] = useState<{
+    online: boolean;
+    messages?: number;
+    integrations?: Record<string, { configured: boolean; provider?: string; note?: string }>;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/jarvis/agent/health")
+      .then(async (r) => {
+        if (!r.ok) {
+          setAgentHealth({ online: false });
+          return;
+        }
+        const d = (await r.json()) as {
+          ok?: boolean;
+          memory?: { messages?: number };
+          integrations?: Record<string, { configured: boolean; provider?: string; note?: string }>;
+        };
+        setAgentHealth({
+          online: Boolean(d.ok),
+          messages: d.memory?.messages ?? 0,
+          integrations: d.integrations,
+        });
+      })
+      .catch(() => setAgentHealth({ online: false }));
+  }, []);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -740,6 +766,50 @@ export function SettingsView({
               </div>
             </div>
           </div>
+        </section>
+
+        {/* Desktop Agent & External Integrations */}
+        <section className="space-y-3 pt-4 border-t border-sky-200/80 dark:border-sky-400/20">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              Desktop Agent &amp; External Integrations
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {agentHealth?.online
+                ? `Python FastAPI Agent online · ${agentHealth.messages ?? 0} SQLite memory messages stored locally.`
+                : "Python FastAPI Agent offline — start with .venv\\Scripts\\python -m python_agent.main"}
+            </p>
+          </div>
+          {agentHealth?.integrations && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              {Object.entries(agentHealth.integrations).map(([key, info]) => (
+                <div
+                  key={key}
+                  className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white/75 dark:bg-[#071936]/68 px-3.5 py-2.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-900 dark:text-white capitalize">
+                      {key.replace("_", " ")}
+                    </span>
+                    <span
+                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                        info.configured
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      {info.configured ? "Ready" : "Env needed"}
+                    </span>
+                  </div>
+                  {info.note && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                      {info.note}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Local storage backup */}

@@ -163,7 +163,11 @@ export function VoiceConsoleView({
     micStatus === "listening"
       ? "Listening for your question..."
       : micStatus === "thinking"
-      ? "Thinking — press Stop to cancel"
+      ? replyTiming && typeof replyTiming.totalMs === "number"
+        ? "Preparing voice — press Stop to cancel"
+        : spokenReply
+        ? "Streaming reply — press Stop to cancel"
+        : "Thinking — press Stop to cancel"
       : micStatus === "speaking"
       ? "Speaking — mic muted (use Stop button to cancel)"
       : micStatus === "standby"
